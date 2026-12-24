@@ -1,5 +1,6 @@
 #include "ParsedText.h"
 
+#include <FallbackText.h>
 #include <GfxRenderer.h>
 #include <Utf8.h>
 
@@ -82,6 +83,9 @@ bool isWordCharacter(uint32_t cp) {
     // This checks for A-Z and a-z mathematically, avoiding memory lookups and <cctype>
     return ((cp | 0x20) >= 'a' && (cp | 0x20) <= 'z') || cp == '\'';
   }
+
+  // Bolding the first letters of a Kannada or Devanagari word would split its joined letters
+  if (FallbackText::isShapedScript(cp)) return false;
 
   // General Punctuation Block, Currency, Math, Arrows, & Symbols (0x2000 - 0x2BFF)
   if (cp >= 0x2000 && cp <= 0x2BFF) {

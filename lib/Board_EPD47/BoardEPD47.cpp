@@ -13,6 +13,8 @@ namespace {
 constexpr uint16_t GT911_PRODUCT_ID_REG = 0x8140;
 constexpr uint16_t GT911_STATUS_REG = 0x814E;
 constexpr uint16_t GT911_POINT1_REG = 0x814F;
+constexpr uint16_t GT911_COMMAND_REG = 0x8040;
+constexpr uint8_t GT911_COMMAND_SLEEP = 0x05;
 constexpr uint8_t GT911_STATUS_READY = 0x80;
 constexpr uint8_t GT911_STATUS_HAVE_KEY = 0x10;
 constexpr uint8_t GT911_TOUCH_COUNT_MASK = 0x0F;
@@ -133,7 +135,7 @@ void deinitForSleep() {
   pinMode(EPD47_SD_SCLK, INPUT);
   pinMode(EPD47_I2C_SDA, OPEN_DRAIN);
   pinMode(EPD47_I2C_SCL, OPEN_DRAIN);
-  pinMode(EPD47_TOUCH_INT, INPUT);
+  // EPD47_TOUCH_INT is left as GT911Touch::sleep() set it (driven low).
 }
 
 const BatteryProfile& batteryProfile() { return kBatteryProfile; }
@@ -152,7 +154,9 @@ bool readBatteryState(BatteryState* state) {
   state->gaugeVoltageMv = readBatteryMillivolts();
   state->batteryVoltageMv = state->gaugeVoltageMv;
   state->socPercent = batteryPercentForMv(state->gaugeVoltageMv);
-  state->gaugeState = state->socPercent >= 99 ? BatteryGaugeState::Full : BatteryGaugeState::Discharge;
+  // The charger status pins only drive LEDs on this board, so the firmware cannot
+  // tell charging from discharging.
+  state->gaugeState = BatteryGaugeState::Unknown;
   return true;
 }
 
@@ -273,6 +277,20 @@ bool GT911Touch::begin() {
   address = GT911_PRIMARY_ADDR;
   available = false;
   return false;
+}
+
+void GT911Touch::sleep() {
+  // INT must be low before the sleep command, and must stay low afterwards: a
+  // high level wakes the controller. Some V2.4 boards are reported to need the
+  // command more than once, and it is harmless to repeat.
+  pinMode(EPD47_TOUCH_INT, OUTPUT);
+  digitalWrite(EPD47_TOUCH_INT, LOW);
+  delay(5);
+  for (uint8_t i = 0; i < 5; ++i) {
+    writeReg8(GT911_COMMAND_REG, GT911_COMMAND_SLEEP);
+    delay(10);
+  }
+  available = false;
 }
 
 bool GT911Touch::readPoint(TouchPoint* point, bool* homeButtonPressed) {

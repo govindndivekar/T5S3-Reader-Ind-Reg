@@ -1,5 +1,6 @@
 #include "GfxRenderer.h"
 
+#include <FallbackText.h>
 #include <FontDecompressor.h>
 #include <HalGPIO.h>
 #include <Logging.h>
@@ -133,35 +134,22 @@ static inline void rotateCoordinates(const GfxRenderer::Orientation orientation,
 
 enum class TextRotation { None, Rotated90CW };
 
-// Shared glyph rendering logic for normal and rotated text.
+// Draws one glyph bitmap for normal and rotated text.
 // Coordinate mapping and cursor advance direction are selected at compile time via the template parameter.
 template <TextRotation rotation>
-static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode renderMode,
-                           const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
-                           const bool pixelState, const EpdFontFamily::Style style) {
-  const EpdGlyph* glyph = fontFamily.getGlyph(cp, style);
-  if (!glyph) {
-    LOG_ERR("GFX", "No glyph for codepoint %d", cp);
-    return;
-  }
-
-  const EpdFontData* fontData = fontFamily.getData(style);
-  const bool is2Bit = fontData->is2Bit;
-  const uint8_t width = glyph->width;
-  const uint8_t height = glyph->height;
-  const int left = glyph->left;
-  const int top = glyph->top;
+static void renderBitmapImpl(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
+                             const uint8_t* bitmap, const bool is2Bit, const int width, const int height,
+                             const int left, const int top, const int ascender, const int cursorX, const int cursorY,
+                             const bool pixelState) {
   const int logicalWidth = renderer.getScreenWidth();
   const int logicalHeight = renderer.getScreenHeight();
-
-  const uint8_t* bitmap = renderer.getGlyphBitmap(fontData, glyph);
 
   if (bitmap != nullptr) {
     // For Normal:  outer loop advances screenY, inner loop advances screenX
     // For Rotated: outer loop advances screenX, inner loop advances screenY (in reverse)
     int outerBase, innerBase;
     if constexpr (rotation == TextRotation::Rotated90CW) {
-      outerBase = cursorX + fontData->ascender - top;  // screenX = outerBase + glyphY
+      outerBase = cursorX + ascender - top;  // screenX = outerBase + glyphY
       innerBase = cursorY - left;                      // screenY = innerBase - glyphX
     } else {
       outerBase = cursorY - top;   // screenY = outerBase + glyphY
@@ -254,6 +242,185 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
   }
 }
 
+// Looks up and draws the glyph for one codepoint of a bitmap font.
+template <TextRotation rotation>
+static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode renderMode,
+                           const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
+                           const bool pixelState, const EpdFontFamily::Style style) {
+  const EpdGlyph* glyph = fontFamily.getGlyph(cp, style);
+  if (!glyph) {
+    LOG_ERR("GFX", "No glyph for codepoint %d", cp);
+    return;
+  }
+
+  const EpdFontData* fontData = fontFamily.getData(style);
+  renderBitmapImpl<rotation>(renderer, renderMode, renderer.getGlyphBitmap(fontData, glyph), fontData->is2Bit,
+                             glyph->width, glyph->height, glyph->left, glyph->top, fontData->ascender, cursorX, cursorY,
+                             pixelState);
+}
+
+// --- Text the bitmap fonts cannot draw ---
+
+// Returns the end of the stretch starting at `text` that FallbackText must draw, or `text` if there is none.
+template <typename HasGlyph>
+static const char* fallbackRunEnd(const char* text, const HasGlyph& hasGlyph) {
+  const char* end = text;
+  bool inShapedScript = false;
+  while (true) {
+    const char* next = end;
+    const uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&next));
+    // Every built-in font covers Latin up to U+017F, so plain text leaves here at once.
+    if (cp < 0x0180) return end;
+    const bool shaped = FallbackText::isShapedScript(cp);
+    const bool joiner = inShapedScript && FallbackText::isJoiner(cp);
+    if (!joiner && (utf8IsCombiningMark(cp) || (!shaped && hasGlyph(cp)) || !FallbackText::covers(cp))) return end;
+    inShapedScript = shaped || joiner;
+    end = next;
+  }
+}
+
+// Characters that only steer other software, such as emoji variation selectors, are drawn as nothing.
+static bool isIgnorable(const uint32_t cp) {
+  return (cp >= 0xFE00 && cp <= 0xFE0F) || cp == 0xFEFF || (cp >= 0x200B && cp <= 0x200F) ||
+         (cp >= 0x202A && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x2064);
+}
+
+// Splits the dotted and barred letters of Indian-language transliteration (U+1E00 to U+1E99) into a base letter and a
+// mark that every built-in font has, so that they keep the font's own style. Returns false for other codepoints.
+static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark) {
+  struct Entry {
+    uint16_t cp;
+    uint16_t base;
+    uint16_t mark;
+  };
+  // clang-format off
+  static constexpr Entry entries[] = {
+      {0x1E00, 0x0041, 0x0325}, {0x1E01, 0x0061, 0x0325}, {0x1E02, 0x0042, 0x0307}, {0x1E03, 0x0062, 0x0307},
+      {0x1E04, 0x0042, 0x0323}, {0x1E05, 0x0062, 0x0323}, {0x1E06, 0x0042, 0x0331}, {0x1E07, 0x0062, 0x0331},
+      {0x1E08, 0x00C7, 0x0301}, {0x1E09, 0x00E7, 0x0301}, {0x1E0A, 0x0044, 0x0307}, {0x1E0B, 0x0064, 0x0307},
+      {0x1E0C, 0x0044, 0x0323}, {0x1E0D, 0x0064, 0x0323}, {0x1E0E, 0x0044, 0x0331}, {0x1E0F, 0x0064, 0x0331},
+      {0x1E10, 0x0044, 0x0327}, {0x1E11, 0x0064, 0x0327}, {0x1E12, 0x0044, 0x032D}, {0x1E13, 0x0064, 0x032D},
+      {0x1E14, 0x0112, 0x0300}, {0x1E15, 0x0113, 0x0300}, {0x1E16, 0x0112, 0x0301}, {0x1E17, 0x0113, 0x0301},
+      {0x1E18, 0x0045, 0x032D}, {0x1E19, 0x0065, 0x032D}, {0x1E1A, 0x0045, 0x0330}, {0x1E1B, 0x0065, 0x0330},
+      {0x1E1E, 0x0046, 0x0307}, {0x1E1F, 0x0066, 0x0307}, {0x1E20, 0x0047, 0x0304}, {0x1E21, 0x0067, 0x0304},
+      {0x1E22, 0x0048, 0x0307}, {0x1E23, 0x0068, 0x0307}, {0x1E24, 0x0048, 0x0323}, {0x1E25, 0x0068, 0x0323},
+      {0x1E26, 0x0048, 0x0308}, {0x1E27, 0x0068, 0x0308}, {0x1E28, 0x0048, 0x0327}, {0x1E29, 0x0068, 0x0327},
+      {0x1E2A, 0x0048, 0x032E}, {0x1E2B, 0x0068, 0x032E}, {0x1E2C, 0x0049, 0x0330}, {0x1E2D, 0x0069, 0x0330},
+      {0x1E2E, 0x00CF, 0x0301}, {0x1E2F, 0x00EF, 0x0301}, {0x1E30, 0x004B, 0x0301}, {0x1E31, 0x006B, 0x0301},
+      {0x1E32, 0x004B, 0x0323}, {0x1E33, 0x006B, 0x0323}, {0x1E34, 0x004B, 0x0331}, {0x1E35, 0x006B, 0x0331},
+      {0x1E36, 0x004C, 0x0323}, {0x1E37, 0x006C, 0x0323}, {0x1E3A, 0x004C, 0x0331}, {0x1E3B, 0x006C, 0x0331},
+      {0x1E3C, 0x004C, 0x032D}, {0x1E3D, 0x006C, 0x032D}, {0x1E3E, 0x004D, 0x0301}, {0x1E3F, 0x006D, 0x0301},
+      {0x1E40, 0x004D, 0x0307}, {0x1E41, 0x006D, 0x0307}, {0x1E42, 0x004D, 0x0323}, {0x1E43, 0x006D, 0x0323},
+      {0x1E44, 0x004E, 0x0307}, {0x1E45, 0x006E, 0x0307}, {0x1E46, 0x004E, 0x0323}, {0x1E47, 0x006E, 0x0323},
+      {0x1E48, 0x004E, 0x0331}, {0x1E49, 0x006E, 0x0331}, {0x1E4A, 0x004E, 0x032D}, {0x1E4B, 0x006E, 0x032D},
+      {0x1E4C, 0x00D5, 0x0301}, {0x1E4D, 0x00F5, 0x0301}, {0x1E4E, 0x00D5, 0x0308}, {0x1E4F, 0x00F5, 0x0308},
+      {0x1E50, 0x014C, 0x0300}, {0x1E51, 0x014D, 0x0300}, {0x1E52, 0x014C, 0x0301}, {0x1E53, 0x014D, 0x0301},
+      {0x1E54, 0x0050, 0x0301}, {0x1E55, 0x0070, 0x0301}, {0x1E56, 0x0050, 0x0307}, {0x1E57, 0x0070, 0x0307},
+      {0x1E58, 0x0052, 0x0307}, {0x1E59, 0x0072, 0x0307}, {0x1E5A, 0x0052, 0x0323}, {0x1E5B, 0x0072, 0x0323},
+      {0x1E5E, 0x0052, 0x0331}, {0x1E5F, 0x0072, 0x0331}, {0x1E60, 0x0053, 0x0307}, {0x1E61, 0x0073, 0x0307},
+      {0x1E62, 0x0053, 0x0323}, {0x1E63, 0x0073, 0x0323}, {0x1E64, 0x015A, 0x0307}, {0x1E65, 0x015B, 0x0307},
+      {0x1E66, 0x0160, 0x0307}, {0x1E67, 0x0161, 0x0307}, {0x1E6A, 0x0054, 0x0307}, {0x1E6B, 0x0074, 0x0307},
+      {0x1E6C, 0x0054, 0x0323}, {0x1E6D, 0x0074, 0x0323}, {0x1E6E, 0x0054, 0x0331}, {0x1E6F, 0x0074, 0x0331},
+      {0x1E70, 0x0054, 0x032D}, {0x1E71, 0x0074, 0x032D}, {0x1E72, 0x0055, 0x0324}, {0x1E73, 0x0075, 0x0324},
+      {0x1E74, 0x0055, 0x0330}, {0x1E75, 0x0075, 0x0330}, {0x1E76, 0x0055, 0x032D}, {0x1E77, 0x0075, 0x032D},
+      {0x1E78, 0x0168, 0x0301}, {0x1E79, 0x0169, 0x0301}, {0x1E7A, 0x016A, 0x0308}, {0x1E7B, 0x016B, 0x0308},
+      {0x1E7C, 0x0056, 0x0303}, {0x1E7D, 0x0076, 0x0303}, {0x1E7E, 0x0056, 0x0323}, {0x1E7F, 0x0076, 0x0323},
+      {0x1E80, 0x0057, 0x0300}, {0x1E81, 0x0077, 0x0300}, {0x1E82, 0x0057, 0x0301}, {0x1E83, 0x0077, 0x0301},
+      {0x1E84, 0x0057, 0x0308}, {0x1E85, 0x0077, 0x0308}, {0x1E86, 0x0057, 0x0307}, {0x1E87, 0x0077, 0x0307},
+      {0x1E88, 0x0057, 0x0323}, {0x1E89, 0x0077, 0x0323}, {0x1E8A, 0x0058, 0x0307}, {0x1E8B, 0x0078, 0x0307},
+      {0x1E8C, 0x0058, 0x0308}, {0x1E8D, 0x0078, 0x0308}, {0x1E8E, 0x0059, 0x0307}, {0x1E8F, 0x0079, 0x0307},
+      {0x1E90, 0x005A, 0x0302}, {0x1E91, 0x007A, 0x0302}, {0x1E92, 0x005A, 0x0323}, {0x1E93, 0x007A, 0x0323},
+      {0x1E94, 0x005A, 0x0331}, {0x1E95, 0x007A, 0x0331}, {0x1E96, 0x0068, 0x0331}, {0x1E97, 0x0074, 0x0308},
+      {0x1E98, 0x0077, 0x030A}, {0x1E99, 0x0079, 0x030A},
+  };
+  // clang-format on
+  const auto* end = std::end(entries);
+  const auto* it =
+      std::lower_bound(std::begin(entries), end, cp, [](const Entry& e, const uint32_t value) { return e.cp < value; });
+  if (it == end || it->cp != cp) return false;
+  *base = it->base;
+  *mark = it->mark;
+  return true;
+}
+
+static void appendUtf8(std::string& out, const uint32_t cp) {
+  if (cp < 0x80) {
+    out.push_back(static_cast<char>(cp));
+  } else if (cp < 0x800) {
+    out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  } else {
+    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  }
+}
+
+// Rewrites text so that the font can draw more of it. Returns `text` itself when nothing needs changing.
+static const char* prepareText(const EpdFontFamily& font, const char* text, const EpdFontFamily::Style style,
+                               std::string& storage) {
+  bool changed = false;
+  const char* p = text;
+  while (true) {
+    const char* start = p;
+    const uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&p));
+    if (cp == 0) break;
+
+    uint32_t base = 0;
+    uint32_t mark = 0;
+    const bool candidate = cp >= 0x1E00 && (isIgnorable(cp) || decomposeLetter(cp, &base, &mark));
+    // Joiners matter to the shaped scripts, so fallbackRunEnd() gets to see them.
+    const bool rewrite = candidate && !FallbackText::isJoiner(cp) && !font.hasGlyph(cp, style) &&
+                         (base == 0 || (font.hasGlyph(base, style) && font.hasGlyph(mark, style)));
+    if (rewrite && !changed) {
+      changed = true;
+      storage.assign(text, start - text);
+    }
+    if (rewrite && base != 0) {
+      appendUtf8(storage, base);
+      appendUtf8(storage, mark);
+    } else if (!rewrite && changed) {
+      storage.append(start, p - start);
+    }
+  }
+  return changed ? storage.c_str() : text;
+}
+
+// The size at which fallback letters match the capitals of the given font.
+static uint16_t fallbackPixelsPerEm(const EpdFontFamily& font) {
+  constexpr int CAP_HEIGHT_PER_MILLE = 714;  // of the Noto Sans family
+  const EpdGlyph* capital = font.getGlyph('H', EpdFontFamily::REGULAR);
+  const int capHeight = capital && capital->height > 0 ? capital->height : font.getData()->ascender * 2 / 3;
+  return static_cast<uint16_t>(std::clamp((capHeight * 1000 + CAP_HEIGHT_PER_MILLE / 2) / CAP_HEIGHT_PER_MILLE, 8, 200));
+}
+
+// Draws a run found by fallbackRunEnd() and returns its width in 12.4 fixed-point pixels.
+template <TextRotation rotation>
+static int32_t renderFallbackRun(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
+                                 const EpdFontFamily& font, const char* begin, const char* end, const int cursorX,
+                                 const int cursorY, const bool pixelState, const EpdFontFamily::Style style) {
+  struct Context {
+    const GfxRenderer& renderer;
+    GfxRenderer::RenderMode renderMode;
+    int ascender;
+    int cursorX;
+    int cursorY;
+    bool pixelState;
+    bool bold;
+  } context{renderer, renderMode, font.getData(style)->ascender, cursorX, cursorY, pixelState,
+            (style & EpdFontFamily::BOLD) != 0};
+
+  const auto drawGlyph = [](void* ctx, const FallbackText::Glyph& glyph) {
+    const auto& c = *static_cast<const Context*>(ctx);
+    // There is no separate bold font: a second pass one pixel over thickens the strokes.
+    for (int shift = 0; shift <= (c.bold ? 1 : 0); ++shift) {
+      renderBitmapImpl<rotation>(c.renderer, c.renderMode, glyph.bitmap, true, glyph.width, glyph.height,
+                                 glyph.left + shift, glyph.top, c.ascender, c.cursorX, c.cursorY, c.pixelState);
+    }
+  };
+  return FallbackText::draw(begin, end, fallbackPixelsPerEm(font), drawGlyph, &context);
+}
+
 // IMPORTANT: This function is in critical rendering path and is called for every pixel. Please keep it as simple and
 // efficient as possible.
 void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {
@@ -288,8 +455,17 @@ int GfxRenderer::getTextWidth(const int fontId, const char* text, const EpdFontF
     return 0;
   }
 
+  const auto& font = fontIt->second;
+  std::string prepared;
+  text = prepareText(font, text, style, prepared);
+  const auto hasGlyph = [&](const uint32_t codepoint) { return font.hasGlyph(codepoint, style); };
+  for (const char* p = text; *p != '\0'; utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&p))) {
+    // The bitmap fonts can't measure this text, so use its advance width instead of its exact ink width.
+    if (fallbackRunEnd(p, hasGlyph) != p) return getTextAdvanceX(fontId, text, style);
+  }
+
   int w = 0, h = 0;
-  fontIt->second.getTextDimensions(text, &w, &h, style);
+  font.getTextDimensions(text, &w, &h, style);
   return w;
 }
 
@@ -313,21 +489,39 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
     return;
   }
 
-  if (fontCacheManager_ && fontCacheManager_->isScanning()) {
-    fontCacheManager_->recordText(text, fontId, style);
-    return;
-  }
-
   const auto fontIt = fontMap.find(fontId);
   if (fontIt == fontMap.end()) {
     LOG_ERR("GFX", "Font %d not found", fontId);
     return;
   }
   const auto& font = fontIt->second;
+  std::string prepared;
+  text = prepareText(font, text, style, prepared);
+
+  if (fontCacheManager_ && fontCacheManager_->isScanning()) {
+    fontCacheManager_->recordText(text, fontId, style);
+    return;
+  }
+
+  const auto hasGlyph = [&](const uint32_t codepoint) { return font.hasGlyph(codepoint, style); };
 
   uint32_t cp;
   uint32_t prevCp = 0;
-  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+  while (true) {
+    if (const char* runEnd = fallbackRunEnd(text, hasGlyph); runEnd != text) {
+      lastBaseX += fp4::toPixel(prevAdvanceFP);
+      prevAdvanceFP = renderFallbackRun<TextRotation::None>(*this, renderMode, font, text, runEnd, lastBaseX, yPos,
+                                                            black, style);
+      lastBaseLeft = 0;
+      lastBaseWidth = fp4::toPixel(prevAdvanceFP);
+      lastBaseTop = 0;
+      prevCp = REPLACEMENT_GLYPH;  // no kerning against the next letter
+      text = runEnd;
+      continue;
+    }
+    cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
+    if (cp == 0) break;
+
     if (utf8IsCombiningMark(cp)) {
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
       if (!combiningGlyph) continue;
@@ -1190,7 +1384,20 @@ int GfxRenderer::getTextAdvanceX(const int fontId, const char* text, EpdFontFami
   if (sdIt != sdCardFonts_.end() && sdIt->second->hasAdvanceTable()) {
     int32_t widthFP = 0;
     const uint8_t styleIdx = resolveSdCardStyle(*sdIt->second, style);
-    while (uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text))) {
+    const auto sdFontIt = fontMap.find(fontId);
+    const auto hasAdvance = [&](const uint32_t codepoint) {
+      return sdFontIt == fontMap.end() || sdIt->second->getAdvance(codepoint, styleIdx) != 0 ||
+             sdFontIt->second.hasGlyph(codepoint, style);
+    };
+    while (true) {
+      if (const char* runEnd = fallbackRunEnd(text, hasAdvance); runEnd != text) {
+        if (sdFontIt == fontMap.end()) break;
+        widthFP += FallbackText::measure(text, runEnd, fallbackPixelsPerEm(sdFontIt->second));
+        text = runEnd;
+        continue;
+      }
+      const uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
+      if (cp == 0) break;
       widthFP += sdIt->second->getAdvance(cp, styleIdx);
     }
     return fp4::toPixel(widthFP);
@@ -1207,7 +1414,20 @@ int GfxRenderer::getTextAdvanceX(const int fontId, const char* text, EpdFontFami
   int widthPx = 0;
   int32_t prevAdvanceFP = 0;  // 12.4 fixed-point: prev glyph's advance + next kern for snap
   const auto& font = fontIt->second;
-  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+  std::string prepared;
+  text = prepareText(font, text, style, prepared);
+  const auto hasGlyph = [&](const uint32_t codepoint) { return font.hasGlyph(codepoint, style); };
+  while (true) {
+    if (const char* runEnd = fallbackRunEnd(text, hasGlyph); runEnd != text) {
+      widthPx += fp4::toPixel(prevAdvanceFP);
+      prevAdvanceFP = FallbackText::measure(text, runEnd, fallbackPixelsPerEm(font));
+      prevCp = REPLACEMENT_GLYPH;  // no kerning against the next letter
+      text = runEnd;
+      continue;
+    }
+    cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
+    if (cp == 0) break;
+
     if (utf8IsCombiningMark(cp)) {
       continue;
     }
@@ -1271,6 +1491,9 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
   }
 
   const auto& font = fontIt->second;
+  std::string prepared;
+  text = prepareText(font, text, style, prepared);
+  const auto hasGlyph = [&](const uint32_t codepoint) { return font.hasGlyph(codepoint, style); };
 
   int lastBaseY = y;
   int lastBaseLeft = 0;
@@ -1280,7 +1503,21 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
 
   uint32_t cp;
   uint32_t prevCp = 0;
-  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+  while (true) {
+    if (const char* runEnd = fallbackRunEnd(text, hasGlyph); runEnd != text) {
+      lastBaseY -= fp4::toPixel(prevAdvanceFP);
+      prevAdvanceFP = renderFallbackRun<TextRotation::Rotated90CW>(*this, renderMode, font, text, runEnd, x, lastBaseY,
+                                                                   black, style);
+      lastBaseLeft = 0;
+      lastBaseWidth = fp4::toPixel(prevAdvanceFP);
+      lastBaseTop = 0;
+      prevCp = REPLACEMENT_GLYPH;  // no kerning against the next letter
+      text = runEnd;
+      continue;
+    }
+    cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
+    if (cp == 0) break;
+
     if (utf8IsCombiningMark(cp)) {
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
       if (!combiningGlyph) continue;

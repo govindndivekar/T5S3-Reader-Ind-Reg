@@ -151,7 +151,7 @@ uint32_t EpdFont::applyLigatures(uint32_t cp, const char*& text) const {
   return cp;
 }
 
-const EpdGlyph* EpdFont::getGlyph(const uint32_t cp) const {
+const EpdGlyph* EpdFont::findGlyph(const uint32_t cp) const {
   const int count = data->intervalCount;
   if (count == 0 && !data->glyphMissHandler) return nullptr;
 
@@ -179,8 +179,12 @@ const EpdGlyph* EpdFont::getGlyph(const uint32_t cp) const {
     if (loaded) return loaded;
   }
 
-  if (cp != REPLACEMENT_GLYPH) {
-    return getGlyph(REPLACEMENT_GLYPH);
-  }
   return nullptr;
+}
+
+bool EpdFont::hasGlyph(const uint32_t cp) const { return findGlyph(cp) != nullptr; }
+
+const EpdGlyph* EpdFont::getGlyph(const uint32_t cp) const {
+  const EpdGlyph* glyph = findGlyph(cp);
+  return glyph || cp == REPLACEMENT_GLYPH ? glyph : findGlyph(REPLACEMENT_GLYPH);
 }

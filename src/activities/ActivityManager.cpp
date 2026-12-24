@@ -24,7 +24,7 @@ constexpr HalDisplay::RefreshMode kUiPageTransitionRefreshMode = HalDisplay::HAL
 
 void ActivityManager::begin() {
   xTaskCreate(&renderTaskTrampoline, "ActivityManagerRender",
-              12288,             // Stack size
+              16384,             // Stack size: shaping Kannada or Devanagari needs up to 4 KB on top of layout
               this,              // Parameters
               1,                 // Priority
               &renderTaskHandle  // Task handle

@@ -127,6 +127,7 @@ struct TouchPoint {
 class GT911Touch {
  public:
   bool begin();
+  void sleep();
   bool readPoint(TouchPoint* point, bool* homeButtonPressed = nullptr);
   bool isAvailable() const { return available; }
 

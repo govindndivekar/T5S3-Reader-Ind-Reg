@@ -1,0 +1,13 @@
+{
+  "name": "HarfBuzz",
+  "version": "10.4.0",
+  "description": "Text shaping for Indic scripts (unmodified upstream sources, trimmed file list)",
+  "repository": {"type": "git", "url": "https://github.com/harfbuzz/harfbuzz"},
+  "license": "MIT",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "srcFilter": "-<*> +<harfbuzz.cc>",
+    "flags": ["-DHB_TINY", "-DHB_CUSTOM_MALLOC", "-fno-rtti", "-fno-threadsafe-statics", "-Os", "-w"]
+  }
+}

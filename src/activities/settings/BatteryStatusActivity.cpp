@@ -76,6 +76,10 @@ std::string primaryModeText(const Board::BatteryState& state, bool hasState) {
     return "Unavailable";
   }
 
+  if (!Board::capabilities().hasDetailedBatteryTelemetry) {
+    return "Battery level";
+  }
+
   if (state.gaugeReady && state.gaugeReadOk) {
     return gaugeStateName(state.gaugeState);
   }
@@ -268,7 +272,7 @@ std::array<std::string, 9> chargerLines(const Board::BatteryState& state) {
 
 std::array<std::string, 4> basicBatteryLines(const Board::BatteryState& state) {
   return {lineText("Board", Board::displayName()),
-          lineText("State", gaugeStateName(state.gaugeState)),
+          lineText("Charging", "Not reported by board"),
           lineText("Charge", static_cast<unsigned>(state.socPercent), "%"),
           lineText("Voltage", static_cast<unsigned>(state.gaugeVoltageMv), "mV")};
 }

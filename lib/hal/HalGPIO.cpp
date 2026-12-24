@@ -203,9 +203,15 @@ void HalGPIO::startDeepSleep(bool wakeOnTouch) {
     update();
   }
 
+#if defined(BOARD_LILYGO_EPD47_S3)
+  // Touch cannot wake this board, so power the controller down before I2C is released.
+  touch.sleep();
+#endif
   Board::deinitForSleep();
   pinMode(BoardPins::PowerButton, INPUT_PULLUP);
+#if !defined(BOARD_LILYGO_EPD47_S3)
   pinMode(BoardPins::TouchInterrupt, INPUT_PULLUP);
+#endif
   const bool enableTouchWake = wakeOnTouch && Board::capabilities().hasTouchWake;
   const uint64_t wakeMask = enableTouchWake ? (POWER_WAKE_MASK | TOUCH_WAKE_MASK) : POWER_WAKE_MASK;
   LOG_DBG("GPIO", "Entering deep sleep, wakeOnTouch=%d", wakeOnTouch ? 1 : 0);

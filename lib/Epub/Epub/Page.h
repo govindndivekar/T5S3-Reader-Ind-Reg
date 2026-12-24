@@ -13,6 +13,7 @@
 enum PageElementTag : uint8_t {
   TAG_PageLine = 1,
   TAG_PageImage = 2,  // New tag
+  TAG_PageRule = 3,
 };
 
 // represents something that has been added to a page
@@ -30,10 +31,11 @@ class PageElement {
 // a line from a block element
 class PageLine final : public PageElement {
   std::shared_ptr<TextBlock> block;
+  int32_t ownFontId;  // 0 = the page's font. Tables may use a smaller one.
 
  public:
-  PageLine(std::shared_ptr<TextBlock> block, const int16_t xPos, const int16_t yPos)
-      : PageElement(xPos, yPos), block(std::move(block)) {}
+  PageLine(std::shared_ptr<TextBlock> block, const int16_t xPos, const int16_t yPos, const int32_t ownFontId = 0)
+      : PageElement(xPos, yPos), block(std::move(block)), ownFontId(ownFontId) {}
   const std::shared_ptr<TextBlock>& getBlock() const { return block; }
   void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) override;
   bool serialize(FsFile& file) override;
@@ -53,6 +55,20 @@ class PageImage final : public PageElement {
   PageElementTag getTag() const override { return TAG_PageImage; }
   static std::unique_ptr<PageImage> deserialize(FsFile& file);
   const ImageBlock& getImageBlock() const { return *imageBlock; }
+};
+
+// Solid horizontal or vertical line, used for table borders
+class PageRule final : public PageElement {
+  int16_t width;
+  int16_t height;
+
+ public:
+  PageRule(const int16_t xPos, const int16_t yPos, const int16_t width, const int16_t height)
+      : PageElement(xPos, yPos), width(width), height(height) {}
+  void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) override;
+  bool serialize(FsFile& file) override;
+  PageElementTag getTag() const override { return TAG_PageRule; }
+  static std::unique_ptr<PageRule> deserialize(FsFile& file);
 };
 
 class Page {

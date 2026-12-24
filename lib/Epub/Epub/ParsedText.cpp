@@ -253,22 +253,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   // Apply fixed transforms before any per-line layout work.
   applyParagraphIndent();
 
-  // Ensure SD card font glyph metrics are loaded before measuring word widths.
-  // For flash-based fonts isSdCardFont() returns false and this block is skipped
-  // entirely — no heap allocation. For SD card fonts this reads glyph metadata
-  // (advanceX only, no bitmaps) for all unique codepoints in this paragraph so
-  // that calculateWordWidths() can measure text without on-demand SD I/O.
-  if (renderer.isSdCardFont(fontId)) {
-    // Style mask: only ask the SD font to load advances for styles actually
-    // used in this paragraph. Style index is the low two bits (regular/bold/
-    // italic/bold-italic); the underline bit is irrelevant to advance metrics.
-    uint8_t styleMask = 0;
-    for (auto s : wordStyles) {
-      styleMask |= static_cast<uint8_t>(1u << (static_cast<uint8_t>(s) & 0x03));
-    }
-    if (styleMask == 0) styleMask = 0x01;  // defensive: regular only
-    renderer.ensureSdCardFontReady(fontId, words, hyphenationEnabled, styleMask);
-  }
+  prepareSdCardFont(renderer, fontId);
 
   const int pageWidth = viewportWidth;
   auto wordWidths = calculateWordWidths(renderer, fontId);
@@ -296,7 +281,57 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   }
 }
 
-std::vector<uint16_t> ParsedText::calculateWordWidths(const GfxRenderer& renderer, const int fontId) {
+void ParsedText::prepareSdCardFont(const GfxRenderer& renderer, const int fontId) const {
+  // Ensure SD card font glyph metrics are loaded before measuring word widths.
+  // For flash-based fonts isSdCardFont() returns false and this block is skipped
+  // entirely — no heap allocation. For SD card fonts this reads glyph metadata
+  // (advanceX only, no bitmaps) for all unique codepoints in this paragraph so
+  // that calculateWordWidths() can measure text without on-demand SD I/O.
+  if (renderer.isSdCardFont(fontId)) {
+    // Style mask: only ask the SD font to load advances for styles actually
+    // used in this paragraph. Style index is the low two bits (regular/bold/
+    // italic/bold-italic); the underline bit is irrelevant to advance metrics.
+    uint8_t styleMask = 0;
+    for (auto s : wordStyles) {
+      styleMask |= static_cast<uint8_t>(1u << (static_cast<uint8_t>(s) & 0x03));
+    }
+    if (styleMask == 0) styleMask = 0x01;  // defensive: regular only
+    renderer.ensureSdCardFontReady(fontId, words, hyphenationEnabled, styleMask);
+  }
+}
+
+void ParsedText::append(const ParsedText& other) {
+  words.insert(words.end(), other.words.begin(), other.words.end());
+  wordStyles.insert(wordStyles.end(), other.wordStyles.begin(), other.wordStyles.end());
+  wordContinues.insert(wordContinues.end(), other.wordContinues.begin(), other.wordContinues.end());
+  wordIsFocusSuffix.insert(wordIsFocusSuffix.end(), other.wordIsFocusSuffix.begin(), other.wordIsFocusSuffix.end());
+}
+
+void ParsedText::makeBold() {
+  for (auto& style : wordStyles) style = static_cast<EpdFontFamily::Style>(style | EpdFontFamily::BOLD);
+}
+
+void ParsedText::measure(const GfxRenderer& renderer, const int fontId, int& minWidth, int& maxWidth) const {
+  prepareSdCardFont(renderer, fontId);
+  const auto wordWidths = calculateWordWidths(renderer, fontId);
+  int piece = 0;  // words joined by continuation flags, which stay on one line
+  int line = 0;
+  for (size_t i = 0; i < words.size(); i++) {
+    int gap = 0;
+    if (i > 0) {
+      const uint32_t left = lastCodepoint(words[i - 1]);
+      const uint32_t right = firstCodepoint(words[i]);
+      gap = wordContinues[i] ? renderer.getKerning(fontId, left, right, wordStyles[i - 1])
+                             : renderer.getSpaceAdvance(fontId, left, right, wordStyles[i - 1]);
+    }
+    piece = wordContinues[i] ? piece + gap + wordWidths[i] : wordWidths[i];
+    line += gap + wordWidths[i];
+    minWidth = std::max(minWidth, piece);
+  }
+  maxWidth = std::max(maxWidth, line);
+}
+
+std::vector<uint16_t> ParsedText::calculateWordWidths(const GfxRenderer& renderer, const int fontId) const {
   std::vector<uint16_t> wordWidths;
   wordWidths.reserve(words.size());
 

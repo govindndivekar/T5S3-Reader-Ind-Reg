@@ -1,15 +1,17 @@
 #include "Page.h"
 
+#include <GfxRenderer.h>
 #include <Logging.h>
 #include <Serialization.h>
 
 void PageLine::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
-  block->render(renderer, fontId, xPos + xOffset, yPos + yOffset);
+  block->render(renderer, ownFontId != 0 ? ownFontId : fontId, xPos + xOffset, yPos + yOffset);
 }
 
 bool PageLine::serialize(FsFile& file) {
   serialization::writePod(file, xPos);
   serialization::writePod(file, yPos);
+  serialization::writePod(file, ownFontId);
 
   // serialize TextBlock pointed to by PageLine
   return block->serialize(file);
@@ -20,9 +22,11 @@ std::unique_ptr<PageLine> PageLine::deserialize(FsFile& file) {
   int16_t yPos;
   serialization::readPod(file, xPos);
   serialization::readPod(file, yPos);
+  int32_t ownFontId;
+  serialization::readPod(file, ownFontId);
 
   auto tb = TextBlock::deserialize(file);
-  return std::unique_ptr<PageLine>(new PageLine(std::move(tb), xPos, yPos));
+  return std::unique_ptr<PageLine>(new PageLine(std::move(tb), xPos, yPos, ownFontId));
 }
 
 void PageImage::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
@@ -46,6 +50,30 @@ std::unique_ptr<PageImage> PageImage::deserialize(FsFile& file) {
 
   auto ib = ImageBlock::deserialize(file);
   return std::unique_ptr<PageImage>(new PageImage(std::move(ib), xPos, yPos));
+}
+
+void PageRule::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
+  renderer.fillRect(xPos + xOffset, yPos + yOffset, width, height, true);
+}
+
+bool PageRule::serialize(FsFile& file) {
+  serialization::writePod(file, xPos);
+  serialization::writePod(file, yPos);
+  serialization::writePod(file, width);
+  serialization::writePod(file, height);
+  return true;
+}
+
+std::unique_ptr<PageRule> PageRule::deserialize(FsFile& file) {
+  int16_t xPos;
+  int16_t yPos;
+  int16_t width;
+  int16_t height;
+  serialization::readPod(file, xPos);
+  serialization::readPod(file, yPos);
+  serialization::readPod(file, width);
+  serialization::readPod(file, height);
+  return std::unique_ptr<PageRule>(new PageRule(xPos, yPos, width, height));
 }
 
 void Page::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset,
@@ -102,6 +130,8 @@ std::unique_ptr<Page> Page::deserialize(FsFile& file) {
     } else if (tag == TAG_PageImage) {
       auto pi = PageImage::deserialize(file);
       page->elements.push_back(std::move(pi));
+    } else if (tag == TAG_PageRule) {
+      page->elements.push_back(PageRule::deserialize(file));
     } else {
       LOG_ERR("PGE", "Deserialization failed: Unknown tag %u", tag);
       return nullptr;

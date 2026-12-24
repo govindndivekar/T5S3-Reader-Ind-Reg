@@ -33,7 +33,8 @@ class ParsedText {
                    const std::vector<bool>& continuesVec, const std::vector<size_t>& lineBreakIndices,
                    const std::function<void(std::shared_ptr<TextBlock>)>& processLine, const GfxRenderer& renderer,
                    int fontId);
-  std::vector<uint16_t> calculateWordWidths(const GfxRenderer& renderer, int fontId);
+  void prepareSdCardFont(const GfxRenderer& renderer, int fontId) const;
+  std::vector<uint16_t> calculateWordWidths(const GfxRenderer& renderer, int fontId) const;
 
  public:
   explicit ParsedText(const bool extraParagraphSpacing, const bool hyphenationEnabled = false,
@@ -52,4 +53,10 @@ class ParsedText {
   void layoutAndExtractLines(const GfxRenderer& renderer, int fontId, uint16_t viewportWidth,
                              const std::function<void(std::shared_ptr<TextBlock>)>& processLine,
                              bool includeLastLine = true);
+  // Adds copies of another block's words to the end of this one.
+  void append(const ParsedText& other);
+  void makeBold();
+  // Raises minWidth to the widest piece that cannot be broken without hyphenating, and maxWidth to the width of the
+  // whole text on one line.
+  void measure(const GfxRenderer& renderer, int fontId, int& minWidth, int& maxWidth) const;
 };

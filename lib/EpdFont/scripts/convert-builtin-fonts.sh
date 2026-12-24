@@ -39,6 +39,14 @@ for size in ${OPENDYSLEXIC_FONT_SIZES[@]}; do
   done
 done
 
+# Small size for tables that do not fit at the reader's text size
+for style in "Regular" "Italic" "Bold"; do
+  font_name="notosans_10_$(echo $style | tr '[:upper:]' '[:lower:]')"
+  output_path="../builtinFonts/${font_name}.h"
+  python fontconvert.py $font_name 10 ../builtinFonts/source/NotoSans/NotoSans-${style}.ttf --2bit --compress --pnum > $output_path
+  echo "Generated $output_path"
+done
+
 UI_FONT_SIZES=(10 12)
 UI_FONT_STYLES=("Regular" "Bold")
 

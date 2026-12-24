@@ -326,6 +326,9 @@ bool shouldResumeReaderOnBoot() {
          !mappedInputManager.isPressed(MappedInputManager::Button::Back) && APP_STATE.readerActivityLoadCount == 0;
 }
 
+// Measuring Kannada or Devanagari text needs up to 4 KB of stack on top of the default 8 KB.
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
+
 void setup() {
   t1 = millis();
 

@@ -1,5 +1,7 @@
 #include "Hyphenator.h"
 
+#include <FallbackText.h>
+
 #include <algorithm>
 #include <cassert>
 #include <vector>
@@ -102,7 +104,7 @@ void appendSegmentPatternBreaks(const std::vector<CodepointInfo>& cps, const Lan
         const size_t minPrefix = hyphenator.minPrefix();
         const size_t minSuffix = hyphenator.minSuffix();
         for (size_t idx = minPrefix; idx + minSuffix <= segment.size(); ++idx) {
-          segIndexes.push_back(idx);
+          if (FallbackText::canBreakBetween(segment[idx - 1].value, segment[idx].value)) segIndexes.push_back(idx);
         }
       }
 
@@ -293,7 +295,7 @@ std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string& w
     const size_t minPrefix = hyphenator ? hyphenator->minPrefix() : LiangWordConfig::kDefaultMinPrefix;
     const size_t minSuffix = hyphenator ? hyphenator->minSuffix() : LiangWordConfig::kDefaultMinSuffix;
     for (size_t idx = minPrefix; idx + minSuffix <= cps.size(); ++idx) {
-      indexes.push_back(idx);
+      if (FallbackText::canBreakBetween(cps[idx - 1].value, cps[idx].value)) indexes.push_back(idx);
     }
   }
 
@@ -304,7 +306,8 @@ std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string& w
   std::vector<Hyphenator::BreakInfo> breaks;
   breaks.reserve(indexes.size());
   for (const size_t idx : indexes) {
-    breaks.push_back({byteOffsetForIndex(cps, idx), true});
+    // Kannada and Devanagari words carry on to the next line without a hyphen.
+    breaks.push_back({byteOffsetForIndex(cps, idx), !FallbackText::isShapedScript(cps[idx].value)});
   }
 
   return breaks;

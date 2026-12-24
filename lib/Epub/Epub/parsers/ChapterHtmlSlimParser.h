@@ -10,6 +10,7 @@
 
 #include "../FootnoteEntry.h"
 #include "../ParsedText.h"
+#include "../TableLayout.h"
 #include "../blocks/ImageBlock.h"
 #include "../blocks/TextBlock.h"
 #include "../css/CssParser.h"
@@ -69,8 +70,46 @@ class ChapterHtmlSlimParser {
   bool effectiveItalic = false;
   bool effectiveUnderline = false;
   int tableDepth = 0;
-  int tableRowIndex = 0;
-  int tableColIndex = 0;
+
+  // A table row whose text has been broken into lines
+  struct TableLine {
+    std::shared_ptr<TextBlock> text;
+    int16_t x;
+    int16_t y;  // relative to the top of the row's text
+  };
+  struct PlacedTableRow {
+    std::vector<std::vector<TableLine>> cells;
+    int textHeight = 0;
+    bool isHeader = false;
+    uint32_t openColumns = 0;      // no line below these columns (rowspan)
+    uint32_t joinedColumns = 0;    // no line to the left of these columns (colspan)
+  };
+
+  // Rows are collected until the table ends, because column widths depend on all of them. Very long tables are laid
+  // out in parts, using the column widths of the first part.
+  enum class TableMode : uint8_t {
+    None,
+    Grid,        // rows and columns with borders
+    Records,     // too many columns for the screen: each row becomes a short "heading: value" list
+    Paragraphs,  // tables used for page layout: cells follow each other as normal paragraphs
+  };
+  TableMode tableMode = TableMode::None;
+  bool tableInHead = false;
+  bool tableRowOpen = false;
+  bool tableCellOpen = false;
+  bool tableStarted = false;     // some rows are already on a page
+  bool tableTopDrawn = false;    // the table's top border is on the current page
+  int tableColumnCount = 0;
+  size_t tableWordCount = 0;     // words in tableRows
+  size_t tableCellWordCount = 0;
+  std::vector<TableRow> tableRows;
+  std::vector<uint8_t> tableRowspans;  // rows each column is still covered for by a cell from above
+  std::unique_ptr<TableRow> tableHeadings;           // labels for Records mode
+  std::vector<PlacedTableRow> tableRepeatedHeader;  // drawn again at the top of each following page
+  std::vector<TableRow> tableHeaderRows;            // their text, in case a later part needs other column widths
+  TableLayout tableLayout;
+  std::unique_ptr<ParsedText> tableOuterBlock;  // text block outside the table while a cell is being read
+  BlockStyle tableCellStyle;
 
   // Anchor-to-page mapping: tracks which page each HTML id attribute lands on
   int completedPageCount = 0;
@@ -91,6 +130,27 @@ class ChapterHtmlSlimParser {
   void startNewTextBlock(const BlockStyle& blockStyle);
   void flushPartWordBuffer();
   void makePages();
+  void finishPage();
+  // Tables (ChapterHtmlSlimParserTables.cpp)
+  void beginTable();
+  void endTable();
+  void beginTableRow();
+  void endTableRow();
+  void beginTableCell(const XML_Char** atts, const CssStyle& cssStyle, bool isHeading);
+  void endTableCell();
+  void startTableCellParagraph();
+  void flushTableRows();
+  void convertTableToParagraphs();
+  void emitTableRowAsParagraphs(TableRow& row);
+  void emitTableRowAsRecord(TableRow& row);
+  void emitTableParagraph(std::unique_ptr<ParsedText> paragraph);
+  void recordTableRowMarks(const TableRow& row);
+  PlacedTableRow layoutTableRow(TableRow& row);
+  int tableRowHeight(const PlacedTableRow& row) const;
+  int tableLineHeight() const;
+  void placeTableRow(const PlacedTableRow& row, const TableRow& source);
+  void drawTableRow(const PlacedTableRow& row, std::vector<size_t>& nextLines, int fromY, int textHeight);
+  void startNextTablePage();
   // XML callbacks
   static void XMLCALL startElement(void* userData, const XML_Char* name, const XML_Char** atts);
   static void XMLCALL characterData(void* userData, const XML_Char* s, int len);

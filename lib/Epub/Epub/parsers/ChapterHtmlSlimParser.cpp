@@ -19,6 +19,7 @@
 // Minimum file size (in bytes) to show indexing popup - smaller chapters don't benefit from it
 constexpr size_t MIN_SIZE_FOR_POPUP = 10 * 1024;  // 10KB
 constexpr size_t PARSE_BUFFER_SIZE = 1024;
+constexpr size_t MAX_TABLE_CELL_WORDS = 300;
 
 constexpr const char* HEADER_TAGS[] = {"h1", "h2", "h3", "h4", "h5", "h6"};
 constexpr const char* BLOCK_TAGS[] = {"p", "li", "div", "br", "blockquote"};
@@ -62,7 +63,8 @@ bool isHeaderOrBlock(const char* name) {
 }
 
 bool isTableStructuralTag(const char* name) {
-  return strcmp(name, "table") == 0 || strcmp(name, "tr") == 0 || strcmp(name, "td") == 0 || strcmp(name, "th") == 0;
+  return strcmp(name, "table") == 0 || strcmp(name, "tr") == 0 || strcmp(name, "td") == 0 || strcmp(name, "th") == 0 ||
+         strcmp(name, "caption") == 0;
 }
 
 // Update effective bold/italic/underline based on block style and inline style stack
@@ -116,6 +118,10 @@ void ChapterHtmlSlimParser::flushPartWordBuffer() {
 // start a new text block if needed
 void ChapterHtmlSlimParser::startNewTextBlock(const BlockStyle& blockStyle) {
   nextWordContinues = false;  // New block = new paragraph, no continuation
+  if (tableCellOpen) {
+    startTableCellParagraph();
+    return;
+  }
   if (currentTextBlock) {
     // already have a text block running and it is empty - just reuse it
     if (currentTextBlock->isEmpty()) {
@@ -199,7 +205,6 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
 
-  // Special handling for tables/cells: flatten into per-cell paragraphs with a prefixed header.
   if (strcmp(name, "table") == 0) {
     // skip nested tables
     if (self->tableDepth > 0) {
@@ -211,55 +216,33 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       self->flushPartWordBuffer();
     }
     self->tableDepth += 1;
-    self->tableRowIndex = 0;
-    self->tableColIndex = 0;
+    self->beginTable();
     self->depth += 1;
     return;
   }
 
-  if (self->tableDepth == 1 && strcmp(name, "tr") == 0) {
-    self->tableRowIndex += 1;
-    self->tableColIndex = 0;
-    self->depth += 1;
-    return;
-  }
-
-  if (self->tableDepth == 1 && (strcmp(name, "td") == 0 || strcmp(name, "th") == 0)) {
-    if (self->partWordBufferIndex > 0) {
-      self->flushPartWordBuffer();
+  if (self->tableDepth == 1) {
+    const bool isHeading = strcmp(name, "th") == 0;
+    if (strcmp(name, "thead") == 0) {
+      self->tableInHead = true;
+    } else if (strcmp(name, "caption") == 0 && !self->tableCellOpen) {
+      self->startNewTextBlock(self->blockStyleStack.back()
+                                  .getCombinedBlockStyle(centeredBlockStyle, BlockStyle::CombineAxis::Horizontal)
+                                  .withoutBottom());
+      self->depth += 1;
+      return;
+    } else if (strcmp(name, "tr") == 0) {
+      self->beginTableRow();
+      self->depth += 1;
+      return;
+    } else if (isHeading || strcmp(name, "td") == 0) {
+      if (self->partWordBufferIndex > 0) {
+        self->flushPartWordBuffer();
+      }
+      self->beginTableCell(atts, cssStyle, isHeading);
+      self->depth += 1;
+      return;
     }
-    self->tableColIndex += 1;
-
-    auto tableCellBlockStyle = BlockStyle();
-    tableCellBlockStyle.textAlignDefined = true;
-    const auto align = (self->paragraphAlignment == static_cast<uint8_t>(CssTextAlign::None))
-                           ? CssTextAlign::Justify
-                           : static_cast<CssTextAlign>(self->paragraphAlignment);
-    tableCellBlockStyle.alignment = align;
-    self->startNewTextBlock(tableCellBlockStyle);
-
-    const std::string headerText =
-        "Tab Row " + std::to_string(self->tableRowIndex) + ", Cell " + std::to_string(self->tableColIndex) + ":";
-    StyleStackEntry headerStyle;
-    headerStyle.depth = self->depth;
-    headerStyle.hasBold = true;
-    headerStyle.bold = false;
-    headerStyle.hasItalic = true;
-    headerStyle.italic = true;
-    headerStyle.hasUnderline = true;
-    headerStyle.underline = false;
-    self->inlineStyleStack.push_back(headerStyle);
-    self->updateEffectiveInlineStyle();
-    self->characterData(userData, headerText.c_str(), static_cast<int>(headerText.length()));
-    if (self->partWordBufferIndex > 0) {
-      self->flushPartWordBuffer();
-    }
-    self->nextWordContinues = false;
-    self->inlineStyleStack.pop_back();
-    self->updateEffectiveInlineStyle();
-
-    self->depth += 1;
-    return;
   }
 
   if (matches(name, IMAGE_TAGS, std::size(IMAGE_TAGS))) {
@@ -296,6 +279,8 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
 
       if (!src.empty() && self->imageRendering != 1) {
         LOG_DBG("EHP", "Found image: src=%s", src.c_str());
+        // Images go straight onto the page, so they cannot wait for a table's column widths
+        self->convertTableToParagraphs();
 
         {
           // Resolve the image path relative to the HTML file
@@ -879,6 +864,11 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
     self->partWordBuffer[self->partWordBufferIndex++] = s[i];
   }
 
+  // A cell this long means the table is only there to position text on the page
+  if (self->tableCellOpen && self->tableCellWordCount + self->currentTextBlock->size() > MAX_TABLE_CELL_WORDS) {
+    self->convertTableToParagraphs();
+  }
+
   // If we have > 750 words buffered up, perform the layout and consume out all but the last line
   // There should be enough here to build out 1-2 full pages and doing this will free up a lot of
   // memory.
@@ -976,19 +966,22 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
     self->skipUntilDepth = INT_MAX;
   }
 
-  if (self->tableDepth == 1 && (strcmp(name, "td") == 0 || strcmp(name, "th") == 0)) {
-    self->nextWordContinues = false;
-  }
-
-  if (self->tableDepth == 1 && (strcmp(name, "tr") == 0)) {
-    self->nextWordContinues = false;
-  }
-
-  if (self->tableDepth == 1 && strcmp(name, "table") == 0) {
-    self->tableDepth -= 1;
-    self->tableRowIndex = 0;
-    self->tableColIndex = 0;
-    self->nextWordContinues = false;
+  if (self->tableDepth == 1) {
+    if (tableStructuralTag) {
+      self->nextWordContinues = false;
+    }
+    if (strcmp(name, "td") == 0 || strcmp(name, "th") == 0) {
+      self->endTableCell();
+    } else if (strcmp(name, "tr") == 0) {
+      self->endTableRow();
+    } else if (strcmp(name, "thead") == 0) {
+      self->tableInHead = false;
+    } else if (strcmp(name, "caption") == 0) {
+      self->startNewTextBlock(self->blockStyleStack.back().withoutBottom());
+    } else if (strcmp(name, "table") == 0) {
+      self->endTable();
+      self->tableDepth -= 1;
+    }
   }
 
   // Leaving bold tag
@@ -1128,6 +1121,13 @@ bool ChapterHtmlSlimParser::parseAndBuildPages() {
   return true;
 }
 
+void ChapterHtmlSlimParser::finishPage() {
+  completePageFn(std::move(currentPage), xpathParagraphIndex, xpathListItemIndex);
+  completedPageCount++;
+  currentPage.reset(new Page());
+  currentPageNextY = 0;
+}
+
 void ChapterHtmlSlimParser::addLineToPage(std::shared_ptr<TextBlock> line) {
   const int lineHeight = renderer.getLineHeight(fontId) * lineCompression;
 
@@ -1137,10 +1137,7 @@ void ChapterHtmlSlimParser::addLineToPage(std::shared_ptr<TextBlock> line) {
   }
 
   if (currentPageNextY + lineHeight > viewportHeight) {
-    completePageFn(std::move(currentPage), xpathParagraphIndex, xpathListItemIndex);
-    completedPageCount++;
-    currentPage.reset(new Page());
-    currentPageNextY = 0;
+    finishPage();
   }
 
   // Track cumulative words to assign footnotes to the page containing their anchor

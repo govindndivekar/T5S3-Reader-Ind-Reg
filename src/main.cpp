@@ -68,6 +68,11 @@ EpdFont notoserif18BoldItalicFont(&notoserif_18_bolditalic);
 EpdFontFamily notoserif18FontFamily(&notoserif18RegularFont, &notoserif18BoldFont, &notoserif18ItalicFont,
                                     &notoserif18BoldItalicFont);
 
+// Only used for tables, so it has no bold italic: bold is used instead
+EpdFont notosans10RegularFont(&notosans_10_regular);
+EpdFont notosans10BoldFont(&notosans_10_bold);
+EpdFont notosans10ItalicFont(&notosans_10_italic);
+EpdFontFamily notosans10FontFamily(&notosans10RegularFont, &notosans10BoldFont, &notosans10ItalicFont);
 EpdFont notosans12RegularFont(&notosans_12_regular);
 EpdFont notosans12BoldFont(&notosans_12_bold);
 EpdFont notosans12ItalicFont(&notosans_12_italic);
@@ -290,6 +295,7 @@ void setupDisplayAndFonts() {
   renderer.insertFont(NOTOSERIF_16_FONT_ID, notoserif16FontFamily);
   renderer.insertFont(NOTOSERIF_18_FONT_ID, notoserif18FontFamily);
 
+  renderer.insertFont(NOTOSANS_10_FONT_ID, notosans10FontFamily);
   renderer.insertFont(NOTOSANS_12_FONT_ID, notosans12FontFamily);
   renderer.insertFont(NOTOSANS_14_FONT_ID, notosans14FontFamily);
   renderer.insertFont(NOTOSANS_16_FONT_ID, notosans16FontFamily);
@@ -298,6 +304,19 @@ void setupDisplayAndFonts() {
   renderer.insertFont(OPENDYSLEXIC_10_FONT_ID, opendyslexic10FontFamily);
   renderer.insertFont(OPENDYSLEXIC_12_FONT_ID, opendyslexic12FontFamily);
   renderer.insertFont(OPENDYSLEXIC_14_FONT_ID, opendyslexic14FontFamily);
+
+  // Fonts to step down to when a table is too wide for the reader's text size
+  renderer.setSmallerFont(NOTOSERIF_18_FONT_ID, NOTOSERIF_16_FONT_ID);
+  renderer.setSmallerFont(NOTOSERIF_16_FONT_ID, NOTOSERIF_14_FONT_ID);
+  renderer.setSmallerFont(NOTOSERIF_14_FONT_ID, NOTOSERIF_12_FONT_ID);
+  renderer.setSmallerFont(NOTOSERIF_12_FONT_ID, NOTOSANS_10_FONT_ID);
+  renderer.setSmallerFont(NOTOSANS_18_FONT_ID, NOTOSANS_16_FONT_ID);
+  renderer.setSmallerFont(NOTOSANS_16_FONT_ID, NOTOSANS_14_FONT_ID);
+  renderer.setSmallerFont(NOTOSANS_14_FONT_ID, NOTOSANS_12_FONT_ID);
+  renderer.setSmallerFont(NOTOSANS_12_FONT_ID, NOTOSANS_10_FONT_ID);
+  renderer.setSmallerFont(OPENDYSLEXIC_14_FONT_ID, OPENDYSLEXIC_12_FONT_ID);
+  renderer.setSmallerFont(OPENDYSLEXIC_12_FONT_ID, OPENDYSLEXIC_10_FONT_ID);
+  renderer.setSmallerFont(OPENDYSLEXIC_10_FONT_ID, OPENDYSLEXIC_8_FONT_ID);
 #endif  // OMIT_FONTS
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);

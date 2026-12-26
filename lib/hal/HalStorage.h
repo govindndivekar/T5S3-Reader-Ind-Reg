@@ -63,6 +63,7 @@ class HalFile : public Print {
   class Impl;
   std::unique_ptr<Impl> impl;
   explicit HalFile(std::unique_ptr<Impl> impl);
+  void releaseImpl();  // closes the file if it is still open, holding the storage mutex
 
  public:
   HalFile();

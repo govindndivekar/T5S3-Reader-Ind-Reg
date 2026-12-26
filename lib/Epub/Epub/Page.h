@@ -37,6 +37,7 @@ class PageLine final : public PageElement {
   PageLine(std::shared_ptr<TextBlock> block, const int16_t xPos, const int16_t yPos, const int32_t ownFontId = 0)
       : PageElement(xPos, yPos), block(std::move(block)), ownFontId(ownFontId) {}
   const std::shared_ptr<TextBlock>& getBlock() const { return block; }
+  int getFontId(const int pageFontId) const { return ownFontId != 0 ? ownFontId : pageFontId; }
   void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) override;
   bool serialize(FsFile& file) override;
   PageElementTag getTag() const override { return TAG_PageLine; }

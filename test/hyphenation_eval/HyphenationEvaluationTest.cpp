@@ -1,3 +1,4 @@
+#include <FallbackText.h>
 #include <Utf8.h>
 
 #include <algorithm>
@@ -13,6 +14,9 @@
 #include "lib/Epub/Epub/hyphenation/HyphenationCommon.h"
 #include "lib/Epub/Epub/hyphenation/LanguageHyphenator.h"
 #include "lib/Epub/Epub/hyphenation/LanguageRegistry.h"
+
+// Only matters for Indian scripts, which this test has no words in. The real one needs the whole text shaper.
+bool FallbackText::canBreakBetween(uint32_t, uint32_t) { return true; }
 
 struct TestCase {
   std::string word;
@@ -39,11 +43,6 @@ struct LanguageConfig {
 
 const std::vector<LanguageConfig> kSupportedLanguages = {
     {"english", "test/hyphenation_eval/resources/english_hyphenation_tests.txt", "en"},
-    {"french", "test/hyphenation_eval/resources/french_hyphenation_tests.txt", "fr"},
-    {"german", "test/hyphenation_eval/resources/german_hyphenation_tests.txt", "de"},
-    {"russian", "test/hyphenation_eval/resources/russian_hyphenation_tests.txt", "ru"},
-    {"spanish", "test/hyphenation_eval/resources/spanish_hyphenation_tests.txt", "es"},
-    {"italian", "test/hyphenation_eval/resources/italian_hyphenation_tests.txt", "it"},
 };
 
 std::vector<size_t> expectedPositionsFromAnnotatedWord(const std::string& annotated) {

@@ -12,6 +12,7 @@ namespace ReaderUtils {
 
 constexpr unsigned long GO_HOME_MS = 1000;
 constexpr unsigned long BOOKMARK_HOLD_MS = 400;
+constexpr unsigned long DICTIONARY_HOLD_MS = 500;
 constexpr unsigned long BOOKMARK_MESSAGE_DURATION_MS = 2500;
 
 inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {

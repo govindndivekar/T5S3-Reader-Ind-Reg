@@ -210,7 +210,6 @@ The Settings screen allows you to configure the device's behavior. There are a f
 - **OPDS Servers**: Manage one or more OPDS [(Open Publication Distribution System)](https://en.wikipedia.org/wiki/Open_Publication_Distribution_System) libraries for browsing and downloading books. See [OPDS Servers (Multiple Libraries)](#365-opds-servers-multiple-libraries) below.
 - **Clear Reading Cache**: Clear the internal SD card cache.
 - **Check for updates**: Check for Crosspoint firmware updates over WiFi.
-- **Language**: Set the system language (see **[Supported Languages](#supported-languages)** for more information).
 
 #### 3.6.5 OPDS Servers (Multiple Libraries)
 
@@ -410,14 +409,27 @@ This feature can be disabled in the **[Controls Settings](#363-controls)** to he
 * **Long-press Shortcut:** You can bind **Bookmark** to **Settings -> Controls -> Long-press Menu** and then hold **Confirm** to toggle the current-page bookmark.
 * **Status Bar Indicator:** When the current EPUB page is bookmarked and the status bar has a text row visible, a small bookmark marker appears in the reader status bar.
 
+### Dictionary
+On touch boards, hold a finger on a word in an EPUB for half a second. The word is outlined and its meaning opens over the half of the page away from it.
+
+* **More of the meaning:** Tap the right half of the panel for the next part, the left half for the previous one.
+* **Close:** Tap the page outside the panel, or press **Back**.
+* **Word forms:** *Walked*, *cities* and *mice* find *walk*, *city* and *mouse*. A word hyphenated across two lines is looked up whole, but not one split across two pages.
+
+**Installing a dictionary:** The reader uses StarDict dictionaries from the SD card. Give each one its own folder, for example `/dictionaries/wordnet/`, holding its `.idx` file, its `.dict` or `.dict.dz` file, and its `.ifo` and `.syn` files if it has them. Unpack a compressed `.idx.gz` first. The first lookup prepares a new dictionary, which takes a little longer. With several dictionaries installed, they are tried in folder name order and the first that knows the word answers.
+
+`scripts/dictionary/build_wordnet.py` builds an English dictionary from [WordNet 3.0](https://wordnet.princeton.edu/). WordNet covers nouns, verbs, adjectives and adverbs, so small words such as *the*, *with* and *which* are not in it.
+
 ### Supported Languages
 
-CrossPoint renders text using the following Unicode character blocks, enabling support for a wide range of languages:
+The menus are in English. Books can use:
 
-*   **Latin Script (Basic, Supplement, Extended-A):** Covers English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Norwegian, Danish, Finnish, Polish, Czech, Hungarian, Romanian, Slovak, Slovenian, Turkish, and others.
-*   **Cyrillic Script (Standard and Extended):** Covers Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian, Kazakh, Kyrgyz, Mongolian, and others.
+*   **Latin script:** English and other languages written in the Latin alphabet, including the dotted and long letters of romanised Indian words.
+*   **Kannada and Devanagari.**
 
-What is not supported: Chinese, Japanese, Korean, Vietnamese, Hebrew, Arabic, Greek and Farsi.
+Words are hyphenated by English rules only.
+
+What is not supported: Cyrillic, Chinese, Japanese, Korean, Hebrew, Arabic, Farsi, and Indian scripts other than Kannada and Devanagari. An SD card font can add Cyrillic.
 
 ---
 

@@ -25,6 +25,7 @@ CXXFLAGS=(
   -I"$ROOT_DIR"
   -I"$ROOT_DIR/lib"
   -I"$ROOT_DIR/lib/Utf8"
+  -I"$ROOT_DIR/lib/FallbackText"
 )
 
 c++ "${CXXFLAGS[@]}" "${SOURCES[@]}" -o "$BINARY"

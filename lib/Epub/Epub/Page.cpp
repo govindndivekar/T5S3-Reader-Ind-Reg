@@ -5,7 +5,7 @@
 #include <Serialization.h>
 
 void PageLine::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
-  block->render(renderer, ownFontId != 0 ? ownFontId : fontId, xPos + xOffset, yPos + yOffset);
+  block->render(renderer, getFontId(fontId), xPos + xOffset, yPos + yOffset);
 }
 
 bool PageLine::serialize(FsFile& file) {

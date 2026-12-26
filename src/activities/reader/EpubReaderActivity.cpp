@@ -19,6 +19,7 @@
 #include "BookmarkEntry.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "DictionaryActivity.h"
 #include "EpubReaderBookmarksActivity.h"
 #include "EpubReaderChapterSelectionActivity.h"
 #include "EpubReaderFootnotesActivity.h"
@@ -239,6 +240,8 @@ void EpubReaderActivity::loop() {
     }
   }
 
+  if (openDictionaryOnHold()) return;
+
   if (showBookmarkMessage && (millis() - bookmarkMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
     showBookmarkMessage = false;
     requestUpdate();
@@ -355,6 +358,36 @@ void EpubReaderActivity::loop() {
   } else {
     pageTurn(true);
   }
+}
+
+bool EpubReaderActivity::openDictionaryOnHold() {
+  MappedInputManager::TouchPoint point;
+  unsigned long heldMs = 0;
+  if (!mappedInput.getTouchHold(point, heldMs, renderer)) {
+    touchHoldHandled = false;
+    return false;
+  }
+  if (touchHoldHandled || heldMs < ReaderUtils::DICTIONARY_HOLD_MS || automaticPageTurnActive || RenderLock::peek()) {
+    return false;
+  }
+  touchHoldHandled = true;
+
+  PickedWord word;
+  {
+    RenderLock lock(*this);
+    if (!section || section->currentPage < 0 || section->currentPage >= section->pageCount) return false;
+    const auto page = section->loadPageFromSectionFile();
+    if (!page || !pickWord(*page, renderer, SETTINGS.getReaderFontId(), point.x - pageLeft, point.y - pageTop, word)) {
+      return false;
+    }
+  }
+  for (auto& box : word.boxes) {
+    box.x += pageLeft;
+    box.y += pageTop;
+  }
+  startActivityForResult(std::make_unique<DictionaryActivity>(renderer, mappedInput, std::move(word)),
+                         [](const ActivityResult&) {});
+  return true;
 }
 
 bool EpubReaderActivity::onTouchTap(int16_t x, int16_t) {
@@ -953,6 +986,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
                                         const int orientedMarginRight, const int orientedMarginBottom,
                                         const int orientedMarginLeft) {
   const auto t0 = millis();
+  pageLeft = orientedMarginLeft;
+  pageTop = orientedMarginTop;
   auto* fcm = renderer.getFontCacheManager();
   fcm->resetStats();
 

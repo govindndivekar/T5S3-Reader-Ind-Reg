@@ -41,6 +41,10 @@ class EpubReaderActivity final : public Activity {
   // Tracks whether the current book has been removed from Recents for reaching the end;
   // re-added if the reader navigates away from the end-of-book state.
   bool recentsEntryRemoved = false;
+  // Where the text area of the page on screen starts
+  int pageLeft = 0;
+  int pageTop = 0;
+  bool touchHoldHandled = false;  // the current touch was already checked for a word to look up
   std::vector<BookmarkEntry> cachedBookmarks;
   unsigned long bookmarkMessageTime = 0UL;
 
@@ -72,6 +76,8 @@ class EpubReaderActivity final : public Activity {
   bool isCurrentPageBookmarked() const;
   void addBookmark();
   void updateRecentsForEndOfBook();
+  // Opens the dictionary if the finger rests on a word. Returns true if it did.
+  bool openDictionaryOnHold();
   void moveFinishedBookToReadFolder();
 
   // Footnote navigation

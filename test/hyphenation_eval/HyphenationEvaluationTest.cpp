@@ -1,3 +1,4 @@
+#include <FallbackText.h>
 #include <Utf8.h>
 
 #include <algorithm>
@@ -13,6 +14,9 @@
 #include "lib/Epub/Epub/hyphenation/HyphenationCommon.h"
 #include "lib/Epub/Epub/hyphenation/LanguageHyphenator.h"
 #include "lib/Epub/Epub/hyphenation/LanguageRegistry.h"
+
+// Only matters for Indian scripts, which this test has no words in. The real one needs the whole text shaper.
+bool FallbackText::canBreakBetween(uint32_t, uint32_t) { return true; }
 
 struct TestCase {
   std::string word;

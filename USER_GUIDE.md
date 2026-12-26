@@ -409,6 +409,17 @@ This feature can be disabled in the **[Controls Settings](#363-controls)** to he
 * **Long-press Shortcut:** You can bind **Bookmark** to **Settings -> Controls -> Long-press Menu** and then hold **Confirm** to toggle the current-page bookmark.
 * **Status Bar Indicator:** When the current EPUB page is bookmarked and the status bar has a text row visible, a small bookmark marker appears in the reader status bar.
 
+### Dictionary
+On touch boards, hold a finger on a word in an EPUB for half a second. The word is outlined and its meaning opens over the half of the page away from it.
+
+* **More of the meaning:** Tap the right half of the panel for the next part, the left half for the previous one.
+* **Close:** Tap the page outside the panel, or press **Back**.
+* **Word forms:** *Walked*, *cities* and *mice* find *walk*, *city* and *mouse*. A word hyphenated across two lines is looked up whole, but not one split across two pages.
+
+**Installing a dictionary:** The reader uses StarDict dictionaries from the SD card. Give each one its own folder, for example `/dictionaries/wordnet/`, holding its `.idx` file, its `.dict` or `.dict.dz` file, and its `.ifo` and `.syn` files if it has them. Unpack a compressed `.idx.gz` first. The first lookup prepares a new dictionary, which takes a little longer. With several dictionaries installed, they are tried in folder name order and the first that knows the word answers.
+
+`scripts/dictionary/build_wordnet.py` builds an English dictionary from [WordNet 3.0](https://wordnet.princeton.edu/). WordNet covers nouns, verbs, adjectives and adverbs, so small words such as *the*, *with* and *which* are not in it.
+
 ### Supported Languages
 
 The menus are in English. Books can use:

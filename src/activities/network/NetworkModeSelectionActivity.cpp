@@ -3,12 +3,16 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 
+#include <iterator>
+
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
 namespace {
-constexpr int MENU_ITEM_COUNT = 3;
+constexpr NetworkMode MENU_MODES[] = {NetworkMode::DRIVE_BOOKS, NetworkMode::JOIN_NETWORK, NetworkMode::CONNECT_CALIBRE,
+                                      NetworkMode::CREATE_HOTSPOT};
+constexpr int MENU_ITEM_COUNT = static_cast<int>(std::size(MENU_MODES));
 }  // namespace
 
 void NetworkModeSelectionActivity::onEnter() {
@@ -32,13 +36,7 @@ void NetworkModeSelectionActivity::loop() {
 
   // Handle confirm button - select current option
   if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
-    NetworkMode mode = NetworkMode::JOIN_NETWORK;
-    if (selectedIndex == 1) {
-      mode = NetworkMode::CONNECT_CALIBRE;
-    } else if (selectedIndex == 2) {
-      mode = NetworkMode::CREATE_HOTSPOT;
-    }
-    onModeSelected(mode);
+    onModeSelected(MENU_MODES[selectedIndex]);
     return;
   }
 
@@ -72,13 +70,7 @@ bool NetworkModeSelectionActivity::onTouchTap(int16_t, int16_t y) {
   }
 
   selectedIndex = touchedIndex;
-  NetworkMode mode = NetworkMode::JOIN_NETWORK;
-  if (selectedIndex == 1) {
-    mode = NetworkMode::CONNECT_CALIBRE;
-  } else if (selectedIndex == 2) {
-    mode = NetworkMode::CREATE_HOTSPOT;
-  }
-  onModeSelected(mode);
+  onModeSelected(MENU_MODES[selectedIndex]);
   return true;
 }
 
@@ -94,11 +86,11 @@ void NetworkModeSelectionActivity::render(RenderLock&&) {
   const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
   const int contentHeight = pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing * 2;
   // Menu items and descriptions
-  static constexpr StrId menuItems[MENU_ITEM_COUNT] = {StrId::STR_JOIN_NETWORK, StrId::STR_CALIBRE_WIRELESS,
-                                                       StrId::STR_CREATE_HOTSPOT};
-  static constexpr StrId menuDescs[MENU_ITEM_COUNT] = {StrId::STR_JOIN_DESC, StrId::STR_CALIBRE_DESC,
-                                                       StrId::STR_HOTSPOT_DESC};
-  static constexpr UIIcon menuIcons[MENU_ITEM_COUNT] = {UIIcon::Wifi, UIIcon::Library, UIIcon::Hotspot};
+  static constexpr StrId menuItems[MENU_ITEM_COUNT] = {StrId::STR_GET_NEW_BOOKS, StrId::STR_JOIN_NETWORK,
+                                                       StrId::STR_CALIBRE_WIRELESS, StrId::STR_CREATE_HOTSPOT};
+  static constexpr StrId menuDescs[MENU_ITEM_COUNT] = {StrId::STR_GET_NEW_BOOKS_DESC, StrId::STR_JOIN_DESC,
+                                                       StrId::STR_CALIBRE_DESC, StrId::STR_HOTSPOT_DESC};
+  static constexpr UIIcon menuIcons[MENU_ITEM_COUNT] = {UIIcon::Book, UIIcon::Wifi, UIIcon::Library, UIIcon::Hotspot};
 
   GUI.drawList(
       renderer, Rect{0, contentTop, pageWidth, contentHeight}, static_cast<int>(MENU_ITEM_COUNT), selectedIndex,

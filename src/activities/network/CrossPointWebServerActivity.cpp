@@ -9,6 +9,7 @@
 
 #include <cstddef>
 
+#include "DriveBooksActivity.h"
 #include "MappedInputManager.h"
 #include "NetworkModeSelectionActivity.h"
 #include "WifiSelectionActivity.h"
@@ -111,7 +112,9 @@ void CrossPointWebServerActivity::onExit() {
 
 void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) {
   const char* modeName = "Join Network";
-  if (mode == NetworkMode::CONNECT_CALIBRE) {
+  if (mode == NetworkMode::DRIVE_BOOKS) {
+    modeName = "Get New Books";
+  } else if (mode == NetworkMode::CONNECT_CALIBRE) {
     modeName = "Connect to Calibre";
   } else if (mode == NetworkMode::CREATE_HOTSPOT) {
     modeName = "Create Hotspot";
@@ -121,9 +124,15 @@ void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) 
   networkMode = mode;
   isApMode = (mode == NetworkMode::CREATE_HOTSPOT);
 
-  if (mode == NetworkMode::CONNECT_CALIBRE) {
+  if (mode == NetworkMode::CONNECT_CALIBRE || mode == NetworkMode::DRIVE_BOOKS) {
+    std::unique_ptr<Activity> activity;
+    if (mode == NetworkMode::DRIVE_BOOKS) {
+      activity = std::make_unique<DriveBooksActivity>(renderer, mappedInput);
+    } else {
+      activity = std::make_unique<CalibreConnectActivity>(renderer, mappedInput);
+    }
     startActivityForResult(
-        std::make_unique<CalibreConnectActivity>(renderer, mappedInput), [this](const ActivityResult& result) {
+        std::move(activity), [this](const ActivityResult& result) {
           state = WebServerActivityState::MODE_SELECTION;
 
           startActivityForResult(std::make_unique<NetworkModeSelectionActivity>(renderer, mappedInput),

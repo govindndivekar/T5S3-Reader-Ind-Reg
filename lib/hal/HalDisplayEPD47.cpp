@@ -6,8 +6,23 @@
 #include <Logging.h>
 #include <epd_driver.h>
 #include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 
+#include <cassert>
 #include <cstring>
+
+// Lower-level functions of LilyGo-EPD47. Its ed047tc1.h also defines pin macros such as D0, so it is not included.
+extern "C" {
+void epd_base_init(uint32_t epd_row_width);
+void epd_start_frame();
+void epd_end_frame();
+void epd_output_row(uint32_t output_time_dus);
+uint8_t* epd_get_current_buffer();
+void calc_epd_input_4bpp(uint32_t* line_data, uint8_t* epd_input, uint8_t k, uint8_t* conversion_lut);
+}
 
 HalDisplay display;
 
@@ -31,6 +46,117 @@ Rect_t fullScreenRect() {
                 .width = static_cast<int32_t>(HalDisplay::DISPLAY_WIDTH),
                 .height = static_cast<int32_t>(HalDisplay::DISPLAY_HEIGHT)};
 }
+
+/**
+ * Draws a full-screen 4-bit image without allocating memory.
+ *
+ * epd_draw_grayscale_image() creates two tasks with 8 KB stacks for each of its 15 frames and does not check whether
+ * that worked. When memory is short, for example during a TLS connection, it waits forever for a task that does not
+ * exist, while the render lock is held. That locks the whole reader. This sends the same signals to the screen from
+ * two permanent tasks with static memory.
+ */
+class ImageDrawer {
+ public:
+  void begin() {
+    lut = static_cast<uint8_t*>(heap_caps_malloc(kLutSize, MALLOC_CAP_8BIT));
+    assert(lut != nullptr);
+    rows = xQueueCreateStatic(kQueuedRows, kRowBytes, rowStorage, &rowQueue);
+    finished = xSemaphoreCreateCountingStatic(2, 0, &finishedSemaphore);
+    reader = xTaskCreateStaticPinnedToCore(&readerMain, "EpdRead", kStackBytes, this, kPriority, readerStack,
+                                           &readerTask, 0);
+    writer = xTaskCreateStaticPinnedToCore(&writerMain, "EpdWrite", kStackBytes, this, kPriority, writerStack,
+                                           &writerTask, 1);
+  }
+
+  void draw(const uint8_t* packedImage) {
+    image = packedImage;
+    vTaskDelay(10);
+    for (frame = 0; frame < kFrames; frame++) {
+      xTaskNotifyGive(reader);
+      xTaskNotifyGive(writer);
+      xSemaphoreTake(finished, portMAX_DELAY);
+      xSemaphoreTake(finished, portMAX_DELAY);
+      vTaskDelay(5);
+    }
+  }
+
+ private:
+  static constexpr size_t kLutSize = 1 << 16;
+  static constexpr size_t kRowBytes = HalDisplay::DISPLAY_WIDTH / 2;
+  static constexpr UBaseType_t kQueuedRows = 32;
+  static constexpr uint32_t kStackBytes = 6144;
+  static constexpr UBaseType_t kPriority = 10;
+  static constexpr int kFrames = 15;
+  // How long each frame drives the pixels, in 0.1 us. Same values as the LilyGo driver.
+  static constexpr uint16_t kFrameTimes[kFrames] = {30, 30, 20, 20, 30, 30, 30, 40, 40, 50, 50, 50, 100, 200, 300};
+
+  static void readerMain(void* self) { static_cast<ImageDrawer*>(self)->readRows(); }
+  static void writerMain(void* self) { static_cast<ImageDrawer*>(self)->writeRows(); }
+
+  // Each entry maps four 4-bit pixels to the 2-bit drive signals of one frame. A pixel is driven dark until the frame
+  // that matches its gray level.
+  void updateLut() {
+    if (frame == 0) memset(lut, 0x55, kLutSize);
+    const size_t level = 15 - frame;
+    for (int pixel = 0; pixel < 4; pixel++) {
+      const size_t run = size_t{1} << (4 * pixel);
+      const auto keep = static_cast<uint8_t>(~(0x03 << (2 * pixel)));
+      for (size_t start = level * run; start < kLutSize; start += run * 16) {
+        for (size_t i = 0; i < run; i++) lut[start + i] &= keep;
+      }
+    }
+  }
+
+  // The image is in PSRAM, which is slow, so the rows are fetched on the other core.
+  void readRows() {
+    while (true) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      updateLut();
+      for (size_t y = 0; y < HalDisplay::DISPLAY_HEIGHT; y++) {
+        xQueueSendToBack(rows, image + y * kRowBytes, portMAX_DELAY);
+      }
+      vTaskDelay(5);
+      xSemaphoreGive(finished);
+    }
+  }
+
+  void writeRows() {
+    alignas(4) uint8_t row[kRowBytes];
+    while (true) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      const uint16_t time = kFrameTimes[frame];
+      epd_start_frame();
+      for (size_t y = 0; y < HalDisplay::DISPLAY_HEIGHT; y++) {
+        // Wait for a row before touching the lookup table: the reader updates it before it sends the first one.
+        xQueueReceive(rows, row, portMAX_DELAY);
+        calc_epd_input_4bpp(reinterpret_cast<uint32_t*>(row), epd_get_current_buffer(), frame, lut);
+        epd_output_row(time);
+      }
+      // Each call shows the row sent by the one before, so the last row needs one more.
+      epd_output_row(time);
+      epd_end_frame();
+      xSemaphoreGive(finished);
+    }
+  }
+
+  const uint8_t* image = nullptr;
+  volatile int frame = 0;
+  uint8_t* lut = nullptr;
+  QueueHandle_t rows = nullptr;
+  SemaphoreHandle_t finished = nullptr;
+  TaskHandle_t reader = nullptr;
+  TaskHandle_t writer = nullptr;
+
+  StaticQueue_t rowQueue;
+  uint8_t rowStorage[kQueuedRows * kRowBytes];
+  StaticSemaphore_t finishedSemaphore;
+  StaticTask_t readerTask;
+  StaticTask_t writerTask;
+  StackType_t readerStack[kStackBytes];
+  StackType_t writerStack[kStackBytes];
+};
+
+ImageDrawer imageDrawer;
 
 void clearForMode(const HalDisplay::RefreshMode mode) {
   switch (mode) {
@@ -92,7 +218,9 @@ void HalDisplay::begin() {
     return;
   }
 
-  epd_init();
+  // Not epd_init(): it also reserves a queue and a table for the drawing functions that ImageDrawer replaces.
+  epd_base_init(DISPLAY_WIDTH);
+  imageDrawer.begin();
   clearScreen(0xFF);
   displayReady = true;
   forceFullRefresh = true;
@@ -193,7 +321,7 @@ void HalDisplay::displayBuffer(RefreshMode mode, bool turnOffScreen) {
 
   epd_poweron();
   clearForMode(mode);
-  epd_draw_grayscale_image(fullScreenRect(), epdFrameBuffer);
+  imageDrawer.draw(epdFrameBuffer);
   epd_poweroff_all();
 
   refreshCycleCount = mode == FAST_REFRESH ? refreshCycleCount + 1 : 0;
@@ -316,7 +444,7 @@ void HalDisplay::displayGrayBuffer(RefreshMode mode) {
   }
   epd_poweron();
   clearForMode(mode);
-  epd_draw_grayscale_image(fullScreenRect(), epdFrameBuffer);
+  imageDrawer.draw(epdFrameBuffer);
   epd_poweroff_all();
 
   refreshCycleCount = 0;

@@ -193,7 +193,7 @@ The home screen provides:
 - Continue Reading: reopen the most recent book.
 - Browse Files: browse files on the SD card.
 - Recent Books: view recently opened books.
-- File Transfer: upload books over Wi-Fi.
+- File Transfer: upload books over Wi-Fi, or download new ones from a shared Google Drive folder.
 - Settings: configure the device.
 
 Use Left/Right or Up/Down to move, Confirm to open, and Back to return.

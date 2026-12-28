@@ -98,6 +98,3 @@ jobs:
 
       - name: Run streaming JSON parser tests
         run: bash test/run_streaming_json_parser_test.sh
-
-      - name: Run release JSON parser tests
-        run: bash test/run_release_json_parser_test.sh

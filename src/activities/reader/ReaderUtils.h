@@ -11,7 +11,6 @@
 namespace ReaderUtils {
 
 constexpr unsigned long GO_HOME_MS = 1000;
-constexpr unsigned long BOOKMARK_HOLD_MS = 400;
 constexpr unsigned long DICTIONARY_HOLD_MS = 500;
 constexpr unsigned long BOOKMARK_MESSAGE_DURATION_MS = 2500;
 
@@ -37,22 +36,16 @@ inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
 struct PageTurnResult {
   bool prev;
   bool next;
-  bool fromTilt;
 };
 
 inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
-  const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
-  const bool prev = tiltPrev || (usePress ? (input.wasPressed(MappedInputManager::Button::PageBack) ||
-                                             input.wasPressed(MappedInputManager::Button::Left))
-                                          : (input.wasReleased(MappedInputManager::Button::PageBack) ||
-                                             input.wasReleased(MappedInputManager::Button::Left)));
-  const bool next = tiltNext || (usePress ? (input.wasPressed(MappedInputManager::Button::PageForward) ||
-                                             input.wasPressed(MappedInputManager::Button::Right))
-                                          : (input.wasReleased(MappedInputManager::Button::PageForward) ||
-                                             input.wasReleased(MappedInputManager::Button::Right)));
-  return {prev, next, tiltPrev || tiltNext};
+  const bool prev = tiltPrev || input.wasPressed(MappedInputManager::Button::PageBack) ||
+                    input.wasPressed(MappedInputManager::Button::Left);
+  const bool next = tiltNext || input.wasPressed(MappedInputManager::Button::PageForward) ||
+                    input.wasPressed(MappedInputManager::Button::Right);
+  return {prev, next};
 }
 
 inline HalDisplay::RefreshMode getReaderDisplayRefreshMode() {

@@ -35,7 +35,6 @@ class EpubReaderActivity final : public Activity {
   bool skipNextButtonCheck = false;  // Skip button processing for one frame after subactivity exit
   bool automaticPageTurnActive = false;
   bool showBookmarkMessage = false;
-  bool ignoreNextConfirmRelease = false;
   bool finishedBook = false;
   bool bookmarkRemoved = false;
   // Tracks whether the current book has been removed from Recents for reaching the end;
@@ -67,7 +66,6 @@ class EpubReaderActivity final : public Activity {
   // Jump to a percentage of the book (0-100), mapping it to spine and page.
   void jumpToPercent(int percent);
   void onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction action);
-  bool launchKOReaderSync();
   void openReaderMenu();
   void applyOrientation(uint8_t orientation);
   void toggleAutoPageTurn(uint8_t selectedPageTurnOption);

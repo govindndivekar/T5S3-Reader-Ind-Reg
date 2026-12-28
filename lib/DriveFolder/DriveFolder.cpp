@@ -149,7 +149,7 @@ std::string downloadUrl(const std::string& fileId) {
 }
 
 bool isSupportedBook(const std::string_view fileName) {
-  for (const std::string_view extension : {".epub", ".xtc", ".xtch", ".txt", ".md"}) {
+  for (const std::string_view extension : {".epub", ".txt", ".md"}) {
     if (endsWithIgnoreCase(fileName, extension)) return true;
   }
   return false;

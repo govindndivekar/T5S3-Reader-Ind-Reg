@@ -41,6 +41,9 @@ class ListingParser {
 
   void feed(const char* data, size_t len);
 
+  /** Whether the page's closing tag has arrived. */
+  bool reachedEnd() const { return ended; }
+
  private:
   enum class State { TEXT, TAG, SKIP_ELEMENT };
 
@@ -51,6 +54,7 @@ class ListingParser {
   State state = State::TEXT;
   std::string tag;
   char quote = 0;
+  bool ended = false;
   std::string skipUntil;
   std::string linkId;
   std::string linkText;

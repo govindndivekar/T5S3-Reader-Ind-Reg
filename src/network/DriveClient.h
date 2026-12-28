@@ -1,7 +1,7 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -12,7 +12,7 @@ struct DriveFile {
 
 /**
  * Reads a Google Drive folder that is shared as "Anyone with the link", without a Google sign-in.
- * Needs a Wi-Fi connection. The calls block until they finish, fail, or are cancelled.
+ * Needs a Wi-Fi connection. The calls block until they finish, fail, or are cancelled, so run them on their own task.
  */
 class DriveClient {
  public:
@@ -25,13 +25,21 @@ class DriveClient {
     FILE_ERROR,   // the SD card could not be written
   };
 
-  using ProgressCallback = std::function<void(size_t downloaded, size_t total)>;
-  // Polled during a transfer. Return true to stop it.
-  using CancelCallback = std::function<bool()>;
+  enum class Step { LOOKUP, CONNECT, REQUEST, RECEIVE };
 
-  static Result listFolder(const std::string& folderId, std::vector<DriveFile>& files, const CancelCallback& cancel);
+  /** Shared between the task that runs a call and the task that shows it. */
+  struct Transfer {
+    std::atomic<bool> cancel{false};
+    std::atomic<Step> step{Step::LOOKUP};
+    std::atomic<int> code{0};  // HTTP status or library error of the last step
+    std::atomic<size_t> downloaded{0};
+    std::atomic<size_t> total{0};  // 0 while the size is unknown
+  };
+
+  static Result listFolder(const std::string& folderId, std::vector<DriveFile>& files, Transfer& transfer);
 
   /** Downloads to a temporary file first, so destPath only ever holds a complete book. */
-  static Result downloadBook(const DriveFile& file, const std::string& destPath, const ProgressCallback& progress,
-                             const CancelCallback& cancel);
+  static Result downloadBook(const DriveFile& file, const std::string& destPath, Transfer& transfer);
+
+  static const char* stepName(Step step);
 };

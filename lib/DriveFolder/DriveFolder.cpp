@@ -220,6 +220,11 @@ void ListingParser::handleTag() {
     return;
   }
 
+  if (name == "/html") {
+    ended = true;
+    return;
+  }
+
   if (name == "a") {
     linkId = idAfter(tag, "://drive.google.com/file/d/");
     linkText.clear();

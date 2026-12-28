@@ -63,6 +63,15 @@ void testListing() {
   check(parse("<html><body>Sign in</body></html>", 5).empty(), "page with no files");
 }
 
+void testEndOfListing() {
+  DriveFolder::ListingParser parser([](const std::string&, const std::string&) {});
+  const std::string page = "<html><script>'</html>'</script><body></body></html";
+  parser.feed(page.data(), page.size());
+  check(!parser.reachedEnd(), "page not finished");
+  parser.feed(">\n", 2);
+  check(parser.reachedEnd(), "page finished");
+}
+
 void testDownloads() {
   using namespace DriveFolder;
   check(isSupportedBook("A.epub") && isSupportedBook("A.EPUB") && isSupportedBook("n.txt"), "supported");
@@ -78,6 +87,7 @@ void testDownloads() {
 int main() {
   testFolderId();
   testListing();
+  testEndOfListing();
   testDownloads();
   printf(failures == 0 ? "All Drive folder tests passed\n" : "%d Drive folder tests failed\n", failures);
   return failures == 0 ? 0 : 1;

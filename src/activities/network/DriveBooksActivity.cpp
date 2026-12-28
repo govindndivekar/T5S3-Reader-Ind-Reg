@@ -8,8 +8,13 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include <algorithm>
+#include <atomic>
+#include <utility>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -24,6 +29,13 @@ constexpr char BOOKS_FOLDER[] = "/Books";
 constexpr char DOWNLOADED_IDS_FILE[] = "/.crosspoint/drive_downloaded.txt";
 constexpr size_t MAX_FILE_NAME_BYTES = 180;
 constexpr int PROGRESS_STEP_PERCENT = 10;
+constexpr uint32_t JOB_STACK_BYTES = 12288;
+// DriveClient gives up by itself sooner than this. It only matters when a call inside the network library hangs.
+constexpr unsigned long STUCK_TIMEOUT_MS = 75000;
+constexpr unsigned long EXIT_WAIT_MS = 1500;
+
+// Set while a network task runs. A cancelled task can take a while to notice, and two at once would share a file.
+std::atomic<bool> jobRunning{false};
 
 std::set<std::string> loadDownloadedIds() {
   std::set<std::string> ids;
@@ -63,6 +75,50 @@ std::string destinationFor(const std::string& name) {
 }
 }  // namespace
 
+// One network call. The task only touches this, never the activity.
+struct DriveBooksActivity::Job {
+  DriveClient::Transfer transfer;
+  std::string folderId;  // set to list a folder
+  DriveFile book;        // otherwise, the book to download
+  std::string destPath;
+
+  std::vector<DriveFile> files;
+  DriveClient::Result result = DriveClient::Result::NETWORK_ERROR;
+  bool started = false;  // used by the activity only
+  std::atomic<size_t> largestFreeBlock{0};
+  std::atomic<bool> done{false};
+
+  static bool start(const std::shared_ptr<Job>& job) {
+    jobRunning = true;
+    auto* taskJob = new std::shared_ptr<Job>(job);
+    if (xTaskCreatePinnedToCore(&Job::taskMain, "DriveJob", JOB_STACK_BYTES, taskJob, 1, nullptr,
+                                ARDUINO_RUNNING_CORE) == pdPASS) {
+      return true;
+    }
+    delete taskJob;
+    jobRunning = false;
+    return false;
+  }
+
+ private:
+  static void taskMain(void* param) {
+    {
+      // vTaskDelete() does not return, so everything the task owns must be released before it.
+      const std::unique_ptr<std::shared_ptr<Job>> owner(static_cast<std::shared_ptr<Job>*>(param));
+      (*owner)->run();
+    }
+    jobRunning = false;
+    vTaskDelete(nullptr);
+  }
+
+  void run() {
+    largestFreeBlock = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    result = folderId.empty() ? DriveClient::downloadBook(book, destPath, transfer)
+                              : DriveClient::listFolder(folderId, files, transfer);
+    done = true;
+  }
+};
+
 void DriveBooksActivity::onEnter() {
   Activity::onEnter();
 
@@ -77,17 +133,15 @@ void DriveBooksActivity::onEnter() {
 void DriveBooksActivity::onExit() {
   Activity::onExit();
 
+  cancelJob();
+  // Let the task close its connection and file before Wi-Fi goes off.
+  const unsigned long waitStart = millis();
+  while (jobRunning && millis() - waitStart < EXIT_WAIT_MS) delay(10);
+
   WiFi.disconnect(false);
   delay(30);
   WiFi.mode(WIFI_OFF);
   delay(30);
-}
-
-// A download can outlast the sleep timeout, and the main loop only counts idle time between calls to loop().
-// Staying awake briefly after a change restarts that timer, so the result is not replaced by the sleep screen.
-bool DriveBooksActivity::preventAutoSleep() {
-  constexpr unsigned long GRACE_MS = 2000;
-  return state == State::LISTING || state == State::DOWNLOADING || millis() - stateChangedAt < GRACE_MS;
 }
 
 void DriveBooksActivity::connect() {
@@ -116,7 +170,10 @@ void DriveBooksActivity::startListing() {
     failedCount = 0;
     unsupportedCount = 0;
     stopped = false;
+    failureDetails.clear();
   }
+  prepareJob();
+  job->folderId = folderId;
   setState(State::LISTING);
 }
 
@@ -125,7 +182,6 @@ void DriveBooksActivity::setState(const State newState) {
     RenderLock lock(*this);
     state = newState;
   }
-  stateChangedAt = millis();
   requestUpdate(true);
 }
 
@@ -135,49 +191,93 @@ void DriveBooksActivity::fail(const char* message) {
     errorMessage = message;
     state = State::ERROR;
   }
-  stateChangedAt = millis();
   requestUpdate(true);
 }
 
-// The main loop does not run during a transfer, so read the input here.
-bool DriveBooksActivity::cancelRequested() {
-  mappedInput.update();
-  MappedInputManager::TouchPoint point{};
-  MappedInputManager::Button button;
-  const bool backTapped = mappedInput.wasTouchTapped(point, renderer) &&
-                          resolveTouchButtonHint(point.x, point.y, button) &&
-                          button == MappedInputManager::Button::Back;
-  // The EPD47 board has one button, which the main loop treats as Back when it is pressed briefly.
-  return backTapped || mappedInput.wasTouchHomeButtonPressed() ||
-         mappedInput.wasReleased(MappedInputManager::Button::Back) ||
-         mappedInput.wasReleased(MappedInputManager::Button::Power);
+void DriveBooksActivity::prepareJob() {
+  job = std::make_shared<Job>();
+  lastProgressAt = millis();
+  lastStep = DriveClient::Step::LOOKUP;
+  lastDownloaded = 0;
 }
 
-void DriveBooksActivity::listFolder() {
-  std::vector<DriveFile> files;
-  const auto result = DriveClient::listFolder(folderId, files, [this] { return cancelRequested(); });
-  switch (result) {
-    case DriveClient::Result::OK:
-      break;
-    case DriveClient::Result::CANCELLED:
-      finish();
-      return;
-    case DriveClient::Result::NOT_SHARED:
-      fail(tr(STR_DRIVE_NOT_SHARED));
-      return;
-    default:
+void DriveBooksActivity::cancelJob() {
+  if (job) job->transfer.cancel = true;
+  job.reset();
+}
+
+void DriveBooksActivity::recordFailure(const Job& failedJob) {
+  char details[96];
+  snprintf(details, sizeof(details), tr(STR_DRIVE_DETAILS),
+           failedJob.started ? DriveClient::stepName(failedJob.transfer.step) : "start", failedJob.transfer.code.load(),
+           static_cast<int>(failedJob.largestFreeBlock / 1024));
+  LOG_ERR("DRIVE", "%s", details);
+  RenderLock lock(*this);
+  failureDetails = details;
+}
+
+void DriveBooksActivity::pollJob() {
+  if (!job->started && !jobRunning) {
+    if (!Job::start(job)) {
+      recordFailure(*job);
+      cancelJob();
       fail(tr(STR_DRIVE_CONNECTION_FAILED));
       return;
+    }
+    job->started = true;
+  }
+
+  if (job->done) {
+    const auto finishedJob = std::move(job);
+    job.reset();
+    if (state == State::LISTING) {
+      onListed(*finishedJob);
+    } else {
+      onDownloaded(*finishedJob);
+    }
+    return;
+  }
+
+  const auto step = job->transfer.step.load();
+  const size_t downloaded = job->transfer.downloaded;
+  if (step != lastStep || downloaded != lastDownloaded) {
+    lastStep = step;
+    lastDownloaded = downloaded;
+    lastProgressAt = millis();
+  } else if (millis() - lastProgressAt > STUCK_TIMEOUT_MS) {
+    recordFailure(*job);
+    cancelJob();
+    fail(tr(STR_DRIVE_STUCK));
+    return;
+  }
+
+  const size_t total = job->transfer.total;
+  if (total == 0) return;
+  // Each update redraws the e-paper screen, so only show whole steps.
+  const int percent = static_cast<int>(static_cast<uint64_t>(downloaded) * 100 / total);
+  const int shown = percent / PROGRESS_STEP_PERCENT * PROGRESS_STEP_PERCENT;
+  if (shown != progressPercent) {
+    progressPercent = shown;
+    requestUpdate(true);
+  }
+}
+
+void DriveBooksActivity::onListed(const Job& finishedJob) {
+  if (finishedJob.result != DriveClient::Result::OK) {
+    recordFailure(finishedJob);
+    fail(finishedJob.result == DriveClient::Result::NOT_SHARED ? tr(STR_DRIVE_NOT_SHARED)
+                                                               : tr(STR_DRIVE_CONNECTION_FAILED));
+    return;
   }
 
   downloadedIds = loadDownloadedIds();
   std::vector<DriveFile> newBooks;
   int unsupported = 0;
-  for (auto& file : files) {
+  for (const auto& file : finishedJob.files) {
     if (!DriveFolder::isSupportedBook(file.name)) {
       unsupported++;
     } else if (downloadedIds.count(file.id) == 0 && !Storage.exists(destinationFor(file.name).c_str())) {
-      newBooks.push_back(std::move(file));
+      newBooks.push_back(file);
     }
   }
 
@@ -193,45 +293,38 @@ void DriveBooksActivity::listFolder() {
   setState(nothingNew ? State::DONE : State::DOWNLOADING);
 }
 
-void DriveBooksActivity::downloadNext() {
+void DriveBooksActivity::prepareDownload() {
   const DriveFile& book = queue[queueIndex];
   const std::string destPath = destinationFor(book.name);
-
   // Two files in the folder can have the same name. Keep the first.
-  auto result = DriveClient::Result::OK;
-  const bool alreadyThere = Storage.exists(destPath.c_str());
-  if (!alreadyThere) {
-    result = DriveClient::downloadBook(
-        book, destPath,
-        [this](const size_t downloaded, const size_t total) {
-          if (total == 0) return;
-          // Each update redraws the e-paper screen, so only show whole steps.
-          const int percent = static_cast<int>(static_cast<uint64_t>(downloaded) * 100 / total);
-          const int step = percent / PROGRESS_STEP_PERCENT * PROGRESS_STEP_PERCENT;
-          if (step != progressPercent) {
-            progressPercent = step;
-            requestUpdate(true);
-          }
-        },
-        [this] { return cancelRequested(); });
+  if (Storage.exists(destPath.c_str())) {
+    advanceQueue(DriveClient::Result::OK, true);
+    return;
   }
+  prepareJob();
+  job->book = book;
+  job->destPath = destPath;
+}
 
-  if (result == DriveClient::Result::FILE_ERROR) {
+void DriveBooksActivity::onDownloaded(const Job& finishedJob) {
+  if (finishedJob.result != DriveClient::Result::OK) recordFailure(finishedJob);
+  if (finishedJob.result == DriveClient::Result::FILE_ERROR) {
     fail(tr(STR_DRIVE_SD_ERROR));
     return;
   }
-  if (result == DriveClient::Result::OK && !alreadyThere) {
-    rememberDownloadedId(book.id);
+  if (finishedJob.result == DriveClient::Result::OK) {
+    rememberDownloadedId(finishedJob.book.id);
     // An older book with the same path may have left its cache behind.
-    if (FsHelpers::hasEpubExtension(destPath)) Epub(destPath, "/.crosspoint").clearCache();
+    if (FsHelpers::hasEpubExtension(finishedJob.destPath)) Epub(finishedJob.destPath, "/.crosspoint").clearCache();
   }
+  advanceQueue(finishedJob.result, false);
+}
 
+void DriveBooksActivity::advanceQueue(const DriveClient::Result result, const bool alreadyThere) {
   bool finished = false;
   {
     RenderLock lock(*this);
-    if (result == DriveClient::Result::CANCELLED) {
-      stopped = true;
-    } else if (result != DriveClient::Result::OK) {
+    if (result != DriveClient::Result::OK) {
       failedCount++;
       // Without Wi-Fi the rest would fail too, each after a long wait.
       if (WiFi.status() != WL_CONNECTED) {
@@ -239,7 +332,8 @@ void DriveBooksActivity::downloadNext() {
         stopped = true;
       }
     } else if (!alreadyThere) {
-      addedNames.push_back(book.name.substr(0, book.name.rfind('.')));
+      const std::string& name = queue[queueIndex].name;
+      addedNames.push_back(name.substr(0, name.rfind('.')));
     }
     queueIndex++;
     progressPercent = -1;
@@ -256,14 +350,20 @@ void DriveBooksActivity::loop() {
   if (state == State::WIFI_SELECTION) return;
 
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
-    finish();
+    if (state == State::DOWNLOADING) {
+      // Stay to show which books were added before this one.
+      cancelJob();
+      stopped = true;
+      setState(State::DONE);
+    } else {
+      finish();
+    }
     return;
   }
 
-  if (state == State::LISTING) {
-    listFolder();
-  } else if (state == State::DOWNLOADING) {
-    downloadNext();
+  if (isBusy()) {
+    if (!job) prepareDownload();
+    if (job) pollJob();
   } else if ((state == State::ERROR || (state == State::DONE && failedCount > 0)) &&
              mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
     connect();
@@ -341,6 +441,7 @@ void DriveBooksActivity::render(RenderLock&&) {
       if (failedCount > 0) {
         snprintf(line, sizeof(line), tr(STR_DRIVE_FAILED_COUNT), failedCount);
         drawLines(y, UI_10_FONT_ID, line);
+        drawLines(y, UI_10_FONT_ID, failureDetails.c_str());
         confirmLabel = tr(STR_RETRY);
       }
       if (unsupportedCount > 0) {
@@ -360,6 +461,7 @@ void DriveBooksActivity::render(RenderLock&&) {
     case State::ERROR:
       drawLines(y, UI_12_FONT_ID, tr(STR_DRIVE_ERROR_TITLE), true);
       drawLines(y, UI_10_FONT_ID, errorMessage.c_str());
+      drawLines(y, UI_10_FONT_ID, failureDetails.c_str());
       confirmLabel = tr(STR_RETRY);
       break;
   }

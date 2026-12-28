@@ -15,6 +15,7 @@ Welcome to the **CrossPoint** firmware. This guide outlines the hardware control
     - [3.4 Recent Books Screen](#34-recent-books-screen)
     - [3.5 File Transfer Screen](#35-file-transfer-screen)
       - [3.5.1 Calibre Wireless Transfers](#351-calibre-wireless-transfers)
+      - [3.5.2 Get New Books from Google Drive](#352-get-new-books-from-google-drive)
     - [3.6 Settings](#36-settings)
       - [3.6.1 Display](#361-display)
       - [3.6.2 Reader](#362-reader)
@@ -113,6 +114,22 @@ CrossPoint supports sending books from Calibre using the CrossPoint Reader devic
 2. On the device: File Transfer → Connect to Calibre → Join a network.
 3. Make sure your computer is on the same WiFi network.
 4. In Calibre, click "Send to device" to transfer books.
+
+### 3.5.2 Get New Books from Google Drive
+
+**Get New Books** downloads the books in one Google Drive folder that this reader has not downloaded before, and saves them in the `Books` folder on the SD card.
+
+Set it up once:
+
+1. In Google Drive, make a folder for your books. Share it as "Anyone with the link" (Viewer), and copy its link. Anyone who has this link can open the books, so keep it to yourself.
+2. On the device: File Transfer → Join a Network. Open the address it shows on your phone or computer.
+3. On that page, open **Settings**, paste the link into **Google Drive folder link** under **File Transfer**, and save.
+
+After that, put books in the folder and choose File Transfer → Get New Books.
+
+- EPUB, XTC, TXT and Markdown files are downloaded. Other files, Google Docs and subfolders are left out.
+- A book that you delete or move on the reader is not downloaded again. To get it again, upload it to the folder as a new file.
+- A book is also skipped if the `Books` folder already has a file with the same name.
 
 ### 3.6 Settings
 

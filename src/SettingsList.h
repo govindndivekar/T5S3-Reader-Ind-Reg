@@ -172,6 +172,10 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
         SettingInfo::Toggle(StrId::STR_RESUME_ON_BOOT, &CrossPointSettings::resumeReaderOnBoot, "resumeReaderOnBoot",
                             StrId::STR_CAT_SYSTEM),
 
+        // --- Google Drive folder for "Get New Books" (web-only) ---
+        SettingInfo::String(StrId::STR_DRIVE_FOLDER_LINK, SETTINGS.driveFolderLink, sizeof(SETTINGS.driveFolderLink),
+                            "driveFolderLink", StrId::STR_FILE_TRANSFER),
+
         // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---
         SettingInfo::DynamicString(
             StrId::STR_KOREADER_USERNAME, [] { return KOREADER_STORE.getUsername(); },

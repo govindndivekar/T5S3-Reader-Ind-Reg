@@ -27,6 +27,8 @@ namespace {
 constexpr char BOOKS_FOLDER[] = "/Books";
 // One Drive file id per line. Keeps books that were deleted or moved on the reader from coming back.
 constexpr char DOWNLOADED_IDS_FILE[] = "/.crosspoint/drive_downloaded.txt";
+// What happened during the last run, for finding faults. Holds no links or book names.
+constexpr char LOG_FILE[] = "/drive_log.txt";
 constexpr size_t MAX_FILE_NAME_BYTES = 180;
 constexpr int PROGRESS_STEP_PERCENT = 10;
 constexpr uint32_t JOB_STACK_BYTES = 12288;
@@ -175,6 +177,8 @@ void DriveBooksActivity::startListing() {
   prepareJob();
   job->folderId = folderId;
   setState(State::LISTING);
+  Storage.remove(LOG_FILE);
+  logLine("list folder");
 }
 
 void DriveBooksActivity::setState(const State newState) {
@@ -206,6 +210,27 @@ void DriveBooksActivity::cancelJob() {
   job.reset();
 }
 
+// Opens and closes the file each time, so the last line survives a restart.
+void DriveBooksActivity::logLine(const char* what, const Job* loggedJob) const {
+  char line[160];
+  int length =
+      snprintf(line, sizeof(line), "%lu ms: %s, %u KB free, largest %u KB, lowest %u KB", millis(), what,
+               static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+               static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+               static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
+  if (loggedJob) {
+    length += snprintf(line + length, sizeof(line) - length, ", code %d, %u of %u bytes",
+                       loggedJob->transfer.code.load(), static_cast<unsigned>(loggedJob->transfer.downloaded),
+                       static_cast<unsigned>(loggedJob->transfer.total));
+  }
+  LOG_INF("DRIVE", "%s", line);
+  FsFile file = Storage.open(LOG_FILE, O_WRONLY | O_CREAT | O_APPEND);
+  if (!file) return;
+  line[length++] = '\n';
+  file.write(line, length);
+  file.close();
+}
+
 void DriveBooksActivity::recordFailure(const Job& failedJob) {
   char details[96];
   snprintf(details, sizeof(details), tr(STR_DRIVE_DETAILS),
@@ -230,6 +255,7 @@ void DriveBooksActivity::pollJob() {
   if (job->done) {
     const auto finishedJob = std::move(job);
     job.reset();
+    logLine(finishedJob->result == DriveClient::Result::OK ? "finished" : "failed", finishedJob.get());
     if (state == State::LISTING) {
       onListed(*finishedJob);
     } else {
@@ -241,6 +267,7 @@ void DriveBooksActivity::pollJob() {
   const auto step = job->transfer.step.load();
   const size_t downloaded = job->transfer.downloaded;
   if (step != lastStep || downloaded != lastDownloaded) {
+    if (step != lastStep) logLine(DriveClient::stepName(step), job.get());
     lastStep = step;
     lastDownloaded = downloaded;
     lastProgressAt = millis();
@@ -248,6 +275,7 @@ void DriveBooksActivity::pollJob() {
     recordFailure(*job);
     cancelJob();
     fail(tr(STR_DRIVE_STUCK));
+    logLine("stuck");
     return;
   }
 
@@ -304,6 +332,7 @@ void DriveBooksActivity::prepareDownload() {
   prepareJob();
   job->book = book;
   job->destPath = destPath;
+  logLine("download book");
 }
 
 void DriveBooksActivity::onDownloaded(const Job& finishedJob) {
@@ -355,6 +384,7 @@ void DriveBooksActivity::loop() {
       cancelJob();
       stopped = true;
       setState(State::DONE);
+      logLine("cancelled");
     } else {
       finish();
     }
@@ -421,10 +451,8 @@ void DriveBooksActivity::render(RenderLock&&) {
       BaseTheme::drawTextForRole(renderer, UI_10_FONT_ID, TextRole::UserContent, metrics.contentSidePadding, y,
                                  name.c_str());
       y += BaseTheme::getLineHeightForRole(renderer, UI_10_FONT_ID, TextRole::UserContent) + metrics.verticalSpacing;
-      if (progressPercent >= 0) {
-        GUI.drawProgressBar(renderer, Rect{metrics.contentSidePadding, y, contentWidth, metrics.progressBarHeight},
-                            progressPercent, 100);
-      }
+      GUI.drawProgressBar(renderer, Rect{metrics.contentSidePadding, y, contentWidth, metrics.progressBarHeight},
+                          std::max(progressPercent, 0), 100);
       backLabel = tr(STR_CANCEL);
       break;
     }

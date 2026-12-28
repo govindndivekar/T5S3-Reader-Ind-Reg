@@ -60,6 +60,7 @@ class DriveBooksActivity final : public Activity {
   void advanceQueue(DriveClient::Result result, bool alreadyThere);
   void setState(State newState);
   void fail(const char* message);
+  void logLine(const char* what, const Job* loggedJob = nullptr) const;
   void recordFailure(const Job& failedJob);
   bool isBusy() const { return state == State::LISTING || state == State::DOWNLOADING; }
   void drawLines(int& y, int fontId, const char* text, bool bold = false) const;

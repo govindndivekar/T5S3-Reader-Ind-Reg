@@ -283,11 +283,30 @@ HalFile::HalFile() = default;
 
 HalFile::HalFile(std::unique_ptr<Impl> impl) : impl(std::move(impl)) {}
 
-HalFile::~HalFile() = default;
+HalFile::~HalFile() { releaseImpl(); }
 
 HalFile::HalFile(HalFile&&) = default;
 
-HalFile& HalFile::operator=(HalFile&&) = default;
+HalFile& HalFile::operator=(HalFile&& other) {
+  if (this != &other) {
+    releaseImpl();
+    Print::operator=(std::move(other));
+    impl = std::move(other.impl);
+  }
+  return *this;
+}
+
+// Destroying an open FsFile closes it, which can write to the SD card. That needs the storage mutex like any other
+// access: without it, another task's SPI transaction can be ended from this task, which panics.
+// The mutex is not recursive, so never destroy or assign over an open HalFile while holding a StorageLock.
+void HalFile::releaseImpl() {
+  if (isOpen()) {
+    HalStorage::StorageLock lock;
+    impl.reset();
+  } else {
+    impl.reset();
+  }
+}
 
 HalFile HalStorage::open(const char* path, const oflag_t oflag) {
   StorageLock lock;  // ensure thread safety for the duration of this function
@@ -319,10 +338,16 @@ bool HalStorage::rmdir(const char* path) {
 }
 
 bool HalStorage::openFileForRead(const char* moduleName, const char* path, HalFile& file) {
-  StorageLock lock;  // ensure thread safety for the duration of this function
-  FsFile fsFile;
-  bool ok = openFileForReadUnlocked(moduleName, path, fsFile);
-  file = HalFile(std::make_unique<HalFile::Impl>(std::move(fsFile)));
+  bool ok;
+  std::unique_ptr<HalFile::Impl> impl;
+  {
+    StorageLock lock;
+    FsFile fsFile;
+    ok = openFileForReadUnlocked(moduleName, path, fsFile);
+    impl = std::make_unique<HalFile::Impl>(std::move(fsFile));
+  }
+  // Outside the lock: if `file` was still open, assigning to it takes the lock to close the old file
+  file = HalFile(std::move(impl));
   return ok;
 }
 
@@ -335,10 +360,16 @@ bool HalStorage::openFileForRead(const char* moduleName, const String& path, Hal
 }
 
 bool HalStorage::openFileForWrite(const char* moduleName, const char* path, HalFile& file) {
-  StorageLock lock;  // ensure thread safety for the duration of this function
-  FsFile fsFile;
-  bool ok = openFileForWriteUnlocked(moduleName, path, fsFile);
-  file = HalFile(std::make_unique<HalFile::Impl>(std::move(fsFile)));
+  bool ok;
+  std::unique_ptr<HalFile::Impl> impl;
+  {
+    StorageLock lock;
+    FsFile fsFile;
+    ok = openFileForWriteUnlocked(moduleName, path, fsFile);
+    impl = std::make_unique<HalFile::Impl>(std::move(fsFile));
+  }
+  // Outside the lock: if `file` was still open, assigning to it takes the lock to close the old file
+  file = HalFile(std::move(impl));
   return ok;
 }
 

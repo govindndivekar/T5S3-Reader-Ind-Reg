@@ -35,7 +35,6 @@ GPIO21 for wake, and cannot wake from touch.
 
 - EPUB reading with chapter parsing, layout, saved progress, and image support.
 - TXT / Markdown reading.
-- XTC reading.
 - BMP image viewer.
 - Recent books, file browser, reading cache, cover images, and sleep screen images.
 - Wi-Fi file upload and web-based file management.
@@ -125,8 +124,7 @@ Release and CI artifacts use board-qualified names:
 - `firmware-t5s3-pro.bin`
 - `firmware-lilygo-epd47-s3.bin`
 
-OTA checks select only the asset for the current board. SD-card updates also
-inspect an embedded board marker and reject firmware built for the other board.
+SD-card updates inspect an embedded board marker and reject firmware built for the other board.
 Use PlatformIO upload to recover from a failed or interrupted application
 update: hold the board's BOOT button, press RESET (or reconnect USB), release
 BOOT, and upload the correct environment again.
@@ -213,7 +211,6 @@ Use Left/Right or Up/Down to move, Confirm to open, and Back to return.
 - Confirm: open the reader menu.
 - Back: exit reading and return home.
 - Long press Back: exit reading and return to the file browser.
-- Long press page keys: chapter skip or other configured long-press behavior.
 - Power + Down: take a screenshot and save it under `screenshots/` on the SD card.
 
 ### Wi-Fi Book Upload

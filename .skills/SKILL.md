@@ -293,7 +293,6 @@ buffer = nullptr;
 - Cover image buffers: [HomeActivity.cpp:166](../src/activities/home/HomeActivity.cpp)
 - Text chunk buffers: [TxtReaderActivity.cpp:259](../src/activities/reader/TxtReaderActivity.cpp)
 - Bitmap rendering: [GfxRenderer.cpp:439-440](../lib/GfxRenderer/GfxRenderer.cpp)
-- OTA update buffer: [OtaUpdater.cpp:40](../src/network/OtaUpdater.cpp)
 
 ---
 
@@ -307,18 +306,15 @@ buffer = nullptr;
 
 **Source**: [src/MappedInputManager.cpp:20-55](../src/MappedInputManager.cpp)
 
-Constraint: Physical button positions are fixed on hardware, but their logical functions change based on user settings and screen orientation.
+Constraint: Physical button positions are fixed on hardware, but their logical functions change based on screen orientation.
 
 **Button Categories**:
 1. **Physical Fixed** (Up/Down side buttons):
    - `Button::Up` → Always `HalGPIO::BTN_UP`
    - `Button::Down` → Always `HalGPIO::BTN_DOWN`
 
-2. **User Remappable** (Front buttons):
-   - `Button::Back` → Maps to `SETTINGS.frontButtonBack` (hardware index)
-   - `Button::Confirm` → Maps to `SETTINGS.frontButtonConfirm`
-   - `Button::Left` → Maps to `SETTINGS.frontButtonLeft`
-   - `Button::Right` → Maps to `SETTINGS.frontButtonRight`
+2. **Front buttons** (drawn at the bottom of the screen, pressed by touch):
+   - `Button::Back`, `Button::Confirm`, `Button::Left`, `Button::Right` → Always the matching `HalGPIO::BTN_*`
 
 3. **Reader-Specific** (Page navigation with optional swap):
    - `Button::PageBack` → Uses side button (swappable via `SETTINGS.sideButtonLayout`)
@@ -327,10 +323,9 @@ Constraint: Physical button positions are fixed on hardware, but their logical f
 **Implementation**:
 - Activities use **logical buttons** (e.g., `Button::Confirm`)
 - `MappedInputManager` translates to **physical hardware buttons**
-- User can remap front buttons in settings
 - Orientation changes handled separately by renderer coordinate transforms
 
-**Rule**: Always use `MappedInputManager::Button::*` enums, never raw `HalGPIO::BTN_*` indices (except in ButtonRemapActivity).
+**Rule**: Always use `MappedInputManager::Button::*` enums, never raw `HalGPIO::BTN_*` indices.
 
 ### UITheme (The GUI Macro)
 * Rule: All UI rendering must go through the GUI macro (UITheme). 
@@ -407,7 +402,6 @@ void onExit()   { /* free: vTaskDelete, free buffer, close files */ Activity::on
 **All fonts are loaded as global static objects** at firmware startup:
 - Noto Serif: 12, 14, 16, 18pt (4 styles each: regular, bold, italic, bold-italic)
 - Noto Sans: 12, 14, 16, 18pt (4 styles each)
-- OpenDyslexic: 8, 10, 12, 14pt (4 styles each)
 - Ubuntu UI fonts: 10, 12pt (2 styles)
 
 **Total**: ~80+ global `EpdFont` and `EpdFontFamily` objects

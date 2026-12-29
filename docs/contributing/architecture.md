@@ -56,7 +56,7 @@ Some flows use `src/activities/ActivityWithSubactivity.h` to host nested activit
 Top-level activity groups:
 
 - `src/activities/home/`: home and library navigation
-- `src/activities/reader/`: EPUB/XTC/TXT reading flows
+- `src/activities/reader/`: EPUB/TXT reading flows
 - `src/activities/settings/`: settings menus and configuration
 - `src/activities/network/`: WiFi selection, AP/STA mode, file transfer server
 - `src/activities/boot_sleep/`: boot and sleep transitions
@@ -71,7 +71,6 @@ flowchart LR
     A[Select book] --> B[ReaderActivity]
     B --> C{Format}
     C -->|EPUB| D[lib/Epub/Epub]
-    C -->|XTC| E[lib/Xtc reader]
     C -->|TXT| F[lib/Txt reader]
     D --> G[Parse OPF/TOC/CSS]
     G --> H[Layout pages/sections]
@@ -92,7 +91,7 @@ This diagram zooms into the EPUB path to show the main control and data flow fro
 flowchart TD
     A[ReaderActivity onEnter] --> B{File type}
     B -->|EPUB| C[Create Epub object]
-    B -->|XTC/TXT| Z[Use format-specific reader]
+    B -->|TXT| Z[Use format-specific reader]
 
     C --> D[Epub load]
     D --> E[Locate container and OPF]
@@ -177,7 +176,7 @@ When editing related source assets, regenerate via normal build steps/scripts.
 ## Key directories
 
 - `src/`: app orchestration, settings/state, and activity implementations
-- `src/network/`: web server and OTA/update networking
+- `src/network/`: web server and firmware update
 - `src/components/`: theming and shared UI components
 - `lib/Epub/`: EPUB parser, layout, CSS handling, and hyphenation
 - `lib/`: supporting libraries (fonts, text, filesystem helpers, HAL, and board support)

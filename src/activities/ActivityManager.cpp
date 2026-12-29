@@ -345,8 +345,7 @@ bool ActivityManager::isReaderActivityInStack() const {
 }
 
 bool ActivityManager::isReaderPageActivity() const {
-  return currentActivity && (currentActivity->name == "EpubReader" || currentActivity->name == "TxtReader" ||
-                             currentActivity->name == "XtcReader");
+  return currentActivity && (currentActivity->name == "EpubReader" || currentActivity->name == "TxtReader");
 }
 
 bool ActivityManager::skipLoopDelay() const { return currentActivity && currentActivity->skipLoopDelay(); }

@@ -38,8 +38,6 @@ class MappedInputManager {
   bool resolveTouchFrontButton(size_t slotIndex, Button& button) const;
   void injectButtonTap(Button button);
   void clearInjectedButtonTap();
-  // Returns the raw front button index that was pressed this frame (or -1 if none).
-  int getPressedFrontButton() const;
 
  private:
   HalGPIO& gpio;

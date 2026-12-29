@@ -3,6 +3,7 @@
 #include <Utf8.h>
 #include <hb-ot.h>
 #include <hb.h>
+#include <strings.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -65,7 +66,15 @@ void hb_free_impl(void* ptr) { free(ptr); }
 
 namespace {
 
-enum FontIndex : uint8_t { KANNADA, DEVANAGARI, LETTERS, SYMBOLS, FONT_COUNT, NO_FONT = FONT_COUNT };
+enum FontIndex : uint8_t { KANNADA,
+  DEVANAGARI,
+  TELUGU,
+  TAMIL,
+  MALAYALAM,
+  BENGALI,
+  LETTERS,
+  SYMBOLS,
+  FONT_COUNT, NO_FONT = FONT_COUNT };
 
 struct Face {
   stbtt_fontinfo info;
@@ -92,10 +101,13 @@ bool initialised = false;
 bool ready = false;
 Face faces[FONT_COUNT];
 hb_buffer_t* buffer = nullptr;
+hb_language_t language = HB_LANGUAGE_INVALID;
 std::unordered_map<uint32_t, CachedGlyph> glyphCache;
 size_t glyphCacheBytes = 0;
 
-bool addShaper(Face& face, const uint8_t* data, const size_t size, const hb_script_t script) {
+bool initShaped(const FontIndex font, const uint8_t* data, const size_t size, const hb_script_t script) {
+  Face& face = faces[font];
+  if (!stbtt_InitFont(&face.info, data, 0)) return false;
   hb_blob_t* blob =
       hb_blob_create(reinterpret_cast<const char*>(data), size, HB_MEMORY_MODE_READONLY, nullptr, nullptr);
   hb_face_t* hbFace = hb_face_create(blob, 0);
@@ -112,25 +124,48 @@ bool ensureReady() {
   if (initialised) return ready;
   initialised = true;
   buffer = hb_buffer_create();
-  ready = hb_buffer_allocation_successful(buffer) && stbtt_InitFont(&faces[KANNADA].info, kKannadaFont, 0) &&
-          stbtt_InitFont(&faces[DEVANAGARI].info, kDevanagariFont, 0) &&
-          stbtt_InitFont(&faces[LETTERS].info, kLettersFont, 0) &&
+  ready = hb_buffer_allocation_successful(buffer) && stbtt_InitFont(&faces[LETTERS].info, kLettersFont, 0) &&
           stbtt_InitFont(&faces[SYMBOLS].info, kSymbolsFont, 0) &&
-          addShaper(faces[KANNADA], kKannadaFont, sizeof(kKannadaFont), HB_SCRIPT_KANNADA) &&
-          addShaper(faces[DEVANAGARI], kDevanagariFont, sizeof(kDevanagariFont), HB_SCRIPT_DEVANAGARI);
+          initShaped(KANNADA, kKannadaFont, sizeof(kKannadaFont), HB_SCRIPT_KANNADA) &&
+          initShaped(DEVANAGARI, kDevanagariFont, sizeof(kDevanagariFont), HB_SCRIPT_DEVANAGARI) &&
+          initShaped(TELUGU, kTeluguFont, sizeof(kTeluguFont), HB_SCRIPT_TELUGU) &&
+          initShaped(TAMIL, kTamilFont, sizeof(kTamilFont), HB_SCRIPT_TAMIL) &&
+          initShaped(MALAYALAM, kMalayalamFont, sizeof(kMalayalamFont), HB_SCRIPT_MALAYALAM) &&
+          initShaped(BENGALI, kBengaliFont, sizeof(kBengaliFont), HB_SCRIPT_BENGALI);
   return ready;
 }
 
 bool fontHas(const FontIndex font, const uint32_t cp) { return stbtt_FindGlyphIndex(&faces[font].info, cp) != 0; }
 
-// Chooses the font for one codepoint. Marks, dandas and joiners stay with the script before them.
-FontIndex fontFor(const uint32_t cp, const FontIndex previous) {
-  const bool afterShaped = previous == KANNADA || previous == DEVANAGARI;
-  if (afterShaped && (FallbackText::isJoiner(cp) || cp == 0x0964 || cp == 0x0965) && fontHas(previous, cp)) {
-    return previous;
+bool isVedicSign(const uint32_t cp) { return cp >= 0x1CD0 && cp <= 0x1CFF; }
+
+// The font of a shaped script's own block. Signs shared between scripts count as Devanagari.
+FontIndex scriptFont(const uint32_t cp) {
+  switch (cp & ~0x7Fu) {
+    case 0x0980:
+      return BENGALI;
+    case 0x0B80:
+      return TAMIL;
+    case 0x0C00:
+      return TELUGU;
+    case 0x0C80:
+      return KANNADA;
+    case 0x0D00:
+      return MALAYALAM;
+    default:
+      return DEVANAGARI;
   }
-  if (cp >= 0x0C80 && cp <= 0x0CFF) return fontHas(KANNADA, cp) ? KANNADA : NO_FONT;
-  if (FallbackText::isShapedScript(cp)) return fontHas(DEVANAGARI, cp) ? DEVANAGARI : NO_FONT;
+}
+
+// Chooses the font for one codepoint. Accents, dandas and joiners stay with the script before them.
+FontIndex fontFor(const uint32_t cp, const FontIndex previous) {
+  const bool shared = FallbackText::isJoiner(cp) || cp == 0x0951 || cp == 0x0952 || cp == 0x0964 || cp == 0x0965 ||
+                      isVedicSign(cp);
+  if (shared && previous < LETTERS && fontHas(previous, cp)) return previous;
+  if (FallbackText::isShapedScript(cp)) {
+    const FontIndex font = scriptFont(cp);
+    return fontHas(font, cp) ? font : NO_FONT;
+  }
   if (fontHas(LETTERS, cp)) return LETTERS;
   if (fontHas(SYMBOLS, cp)) return SYMBOLS;
   return NO_FONT;
@@ -212,6 +247,7 @@ int32_t layoutSpan(const FontIndex font, const char* begin, const char* end, con
   hb_buffer_clear_contents(buffer);
   hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
   hb_buffer_set_script(buffer, face.script);
+  hb_buffer_set_language(buffer, language);
   hb_buffer_add_utf8(buffer, begin, end - begin, 0, end - begin);
   hb_shape(face.shaper, buffer, nullptr, 0);
 
@@ -232,20 +268,33 @@ int32_t layoutSpan(const FontIndex font, const char* begin, const char* end, con
 
 namespace FallbackText {
 
+void setLanguage(const std::string& tag) {
+  std::lock_guard<std::mutex> lock(mutex);
+  // Only Marathi: in this font, the Sanskrit rules no longer stack letters such as ष्ट्र.
+  const std::string primary = tag.substr(0, tag.find_first_of("-_"));
+  const bool marathi = strcasecmp(primary.c_str(), "mr") == 0 || strcasecmp(primary.c_str(), "mar") == 0;
+  language = marathi ? hb_language_from_string("mr", -1) : HB_LANGUAGE_INVALID;
+}
+
 bool canBreakBetween(const uint32_t left, const uint32_t right) {
   if (!isShapedScript(left) || !(isShapedScript(right) || isJoiner(right))) return !isJoiner(left);
   if (isJoiner(right)) return false;
-  // Conjuncts: a virama joins the consonants on both sides of it.
-  if (left == 0x094D || left == 0x0CCD) return false;
+  // The scripts' Unicode blocks share one layout: the same kind of letter has the same place in each block.
+  const uint32_t place = right & 0x7F;
+  // Conjuncts: a virama joins the consonants on both sides of it. Tamil shows it as a dot instead, except in க்ஷ and ஸ்ரீ.
+  const bool virama = (left & 0x7F) == 0x4D && left < 0x0D80;
+  if (virama && (left != 0x0BCD || right == 0x0BB7 || right == 0x0BB0)) return false;
+  if (left == 0x0D4E) return false;  // Malayalam dot reph sits on the letter after it
   // Vowel signs, viramas and other marks belong to the letter before them.
   const bool devanagariMark = right <= 0x0903 || (right >= 0x093A && right <= 0x094F && right != 0x093D) ||
                               (right >= 0x0951 && right <= 0x0957) || right == 0x0962 || right == 0x0963 ||
                               (right >= 0xA8E0 && right <= 0xA8F1);
-  const bool kannadaMark = (right >= 0x0C81 && right <= 0x0C83) ||
-                           (right >= 0x0CBC && right <= 0x0CD6 && right != 0x0CBD) || right == 0x0CE2 ||
-                           right == 0x0CE3 || right == 0x0CF3;
+  const bool otherMark = right >= 0x0980 && right <= 0x0D7F &&
+                         (place <= 0x04 || (place >= 0x3B && place <= 0x57 && place != 0x3D) || place == 0x62 ||
+                          place == 0x63 || right == 0x0CF3 || right == 0x09FE);
+  const bool finalConsonant = right >= 0x0D7A && right <= 0x0D7F;  // Malayalam chillu letters end a syllable
   const bool danda = right == 0x0964 || right == 0x0965;
-  return !devanagariMark && !kannadaMark && !danda;
+  return !devanagariMark && !otherMark && !finalConsonant && !isVedicSign(right) && !danda;
 }
 
 bool covers(const uint32_t cp) {

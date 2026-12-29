@@ -2,6 +2,7 @@
 
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
+#include <FallbackText.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -144,6 +145,7 @@ void EpubReaderActivity::onEnter() {
   ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
 
   epub->setupCacheDir();
+  FallbackText::setLanguage(epub->getLanguage());
 
   FsFile f;
   if (Storage.openFileForRead("ERS", epub->getCachePath() + "/progress.bin", f)) {
@@ -200,6 +202,7 @@ void EpubReaderActivity::onExit() {
   section.reset();
   moveFinishedBookToReadFolder();
   epub.reset();
+  FallbackText::setLanguage("");
 }
 
 void EpubReaderActivity::loop() {

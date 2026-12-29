@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,9 +28,13 @@ class StarDict {
   bool needsIndex() const;
   bool buildIndex(const std::function<void()>& yield = nullptr) const;
 
-  // Appends every entry filed under the word, then those its .syn records point to. ASCII case is ignored.
+  // Looks for the words in turn and stops at the first with entries. found gets its position, or words.size().
+  // out gets every entry filed under that word, then those its .syn records point to. ASCII case is ignored.
   // Returns false if the dictionary could not be read.
-  bool find(const std::string& word, std::vector<Entry>& out) const;
+  bool findFirst(const std::vector<std::string>& words, size_t& found, std::vector<Entry>& out) const;
+
+  // The name the dictionary gives itself, with any credit it asks for. Empty if it has none.
+  const std::string& getName() const { return name; }
 
   // Reads a definition as lines of plain text. Lines that start with HEADING are headings.
   bool readDefinition(const Entry& entry, std::string& out) const;
@@ -43,10 +48,13 @@ class StarDict {
     uint32_t fileSize = 0;
     uint32_t sampleCount = 0;
     uint32_t suffixBytes = 0;
+    std::map<uint32_t, std::string> sampleWords;  // those read so far; every search starts with the same few
   };
   using Visitor = std::function<bool(const char* word, const uint8_t* suffix)>;
 
+  static bool find(WordList& words, WordList* synonyms, const std::string& word, std::vector<Entry>& out);
   bool openList(const char* extension, const char* sampleExtension, uint32_t suffixBytes, WordList& list) const;
+  static bool readSampleWord(WordList& list, uint32_t index, std::string& word);
   static bool readSampleOffset(WordList& list, uint32_t index, uint32_t& offset);
   // Calls visit for each entry from the given sample on, until it returns false.
   static bool visitFrom(WordList& list, uint32_t sample, const Visitor& visit);
@@ -57,6 +65,7 @@ class StarDict {
   bool readRaw(const Entry& entry, std::string& out) const;
 
   std::string basePath;
+  std::string name;
   std::string fieldTypes;  // sametypesequence from the .ifo file; empty if each field names its own type
   bool hasSynonyms = false;
   bool compressed = false;

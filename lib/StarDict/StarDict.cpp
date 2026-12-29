@@ -50,6 +50,7 @@ bool readSamplesHeader(HalFile& file, const uint32_t sourceSize, SamplesHeader& 
 bool StarDict::open(const std::string& path) {
   basePath.clear();
   fieldTypes.clear();
+  name.clear();
   if (!Storage.exists((path + ".idx").c_str())) return false;
   compressed = !Storage.exists((path + ".dict").c_str());
   if (compressed && !Storage.exists((path + ".dict.dz").c_str())) return false;
@@ -70,6 +71,7 @@ bool StarDict::open(const std::string& path) {
       return false;
     }
     fieldTypes = value("sametypesequence");
+    name = value("bookname");
   }
   basePath = path;
   return true;
@@ -153,6 +155,23 @@ bool StarDict::readSampleOffset(WordList& list, const uint32_t index, uint32_t& 
          list.samples.read(&offset, sizeof(offset)) == static_cast<int>(sizeof(offset));
 }
 
+bool StarDict::readSampleWord(WordList& list, const uint32_t index, std::string& word) {
+  const auto known = list.sampleWords.find(index);
+  if (known != list.sampleWords.end()) {
+    word = known->second;
+    return true;
+  }
+  uint32_t offset;
+  char buffer[MAX_WORD_BYTES + 1] = {};
+  if (!readSampleOffset(list, index, offset) || !list.file.seekSet(offset) ||
+      list.file.read(buffer, std::min<uint32_t>(MAX_WORD_BYTES, list.fileSize - offset)) <= 0) {
+    return false;
+  }
+  word = buffer;
+  list.sampleWords[index] = word;
+  return true;
+}
+
 bool StarDict::visitFrom(WordList& list, const uint32_t sample, const Visitor& visit) {
   uint32_t position;
   if (!readSampleOffset(list, sample, position) || !list.file.seekSet(position)) return false;
@@ -185,13 +204,9 @@ bool StarDict::visitMatches(WordList& list, const std::string& word, const Visit
   uint32_t high = list.sampleCount - 1;
   while (low < high) {
     const uint32_t middle = (low + high + 1) / 2;
-    uint32_t offset;
-    char sampleWord[MAX_WORD_BYTES + 1] = {};
-    if (!readSampleOffset(list, middle, offset) || !list.file.seekSet(offset) ||
-        list.file.read(sampleWord, std::min<uint32_t>(MAX_WORD_BYTES, list.fileSize - offset)) <= 0) {
-      return false;
-    }
-    if (compareWords(sampleWord, word.c_str()) < 0) {
+    std::string sampleWord;
+    if (!readSampleWord(list, middle, sampleWord)) return false;
+    if (compareWords(sampleWord.c_str(), word.c_str()) < 0) {
       low = middle;
     } else {
       high = middle - 1;
@@ -203,8 +218,25 @@ bool StarDict::visitMatches(WordList& list, const std::string& word, const Visit
   });
 }
 
-bool StarDict::find(const std::string& word, std::vector<Entry>& out) const {
-  if (basePath.empty() || word.empty()) return false;
+bool StarDict::findFirst(const std::vector<std::string>& candidates, size_t& found, std::vector<Entry>& out) const {
+  found = candidates.size();
+  if (basePath.empty()) return false;
+  WordList words;
+  WordList synonyms;
+  if (!openList(".idx", ".qidx", 8, words)) return false;
+  if (hasSynonyms && !openList(".syn", ".sidx", 4, synonyms)) return false;
+  for (size_t i = 0; i < candidates.size(); ++i) {
+    if (candidates[i].empty()) continue;
+    if (!find(words, hasSynonyms ? &synonyms : nullptr, candidates[i], out)) return false;
+    if (!out.empty()) {
+      found = i;
+      return true;
+    }
+  }
+  return true;
+}
+
+bool StarDict::find(WordList& words, WordList* synonyms, const std::string& word, std::vector<Entry>& out) {
   const auto add = [&out](const char* headword, const uint8_t* suffix) {
     Entry entry{headword, readBe32(suffix), readBe32(suffix + 4)};
     const bool known = std::any_of(out.begin(), out.end(), [&entry](const Entry& other) {
@@ -214,14 +246,11 @@ bool StarDict::find(const std::string& word, std::vector<Entry>& out) const {
     return true;
   };
 
-  WordList words;
-  if (!openList(".idx", ".qidx", 8, words) || !visitMatches(words, word, add)) return false;
-  if (!hasSynonyms) return true;
+  if (!visitMatches(words, word, add)) return false;
+  if (!synonyms) return true;
 
   std::vector<uint32_t> ordinals;
-  WordList synonyms;
-  if (!openList(".syn", ".sidx", 4, synonyms) ||
-      !visitMatches(synonyms, word, [&ordinals](const char*, const uint8_t* suffix) {
+  if (!visitMatches(*synonyms, word, [&ordinals](const char*, const uint8_t* suffix) {
         ordinals.push_back(readBe32(suffix));
         return true;
       })) {

@@ -1,6 +1,7 @@
 #include "Dictionary.h"
 
 #include <HalStorage.h>
+#include <KannadaForms.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -69,6 +70,7 @@ void Dictionary::buildIndex(const std::function<void()>& yield) const {
 }
 
 std::vector<std::string> Dictionary::baseForms(const std::string& original) {
+  if (KannadaForms::isKannada(original)) return KannadaForms::baseForms(original);
   std::string word = original;
   std::transform(word.begin(), word.end(), word.begin(),
                  [](const char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
@@ -100,33 +102,44 @@ std::vector<std::string> Dictionary::baseForms(const std::string& original) {
   return forms;
 }
 
-Dictionary::Result Dictionary::lookUp(const std::vector<std::string>& spellings, std::string& text) const {
+Dictionary::Result Dictionary::lookUp(const std::vector<std::string>& spellings, std::string& text,
+                                      std::string* source) const {
   if (dictionaries.empty()) return Result::NoDictionary;
 
+  text.clear();
   std::vector<std::string> words;
   for (const std::string& spelling : spellings) {
-    words.push_back(spelling);
-    for (std::string& form : baseForms(spelling)) words.push_back(std::move(form));
+    words.push_back(KannadaForms::isKannada(spelling) ? KannadaForms::withoutJoiners(spelling) : spelling);
+    for (std::string& form : baseForms(words.back())) words.push_back(std::move(form));
   }
 
+  // The earliest word wins, then the first dictionary that has it.
   bool failed = false;
-  for (const std::string& word : words) {
-    for (const StarDict& dictionary : dictionaries) {
-      std::vector<StarDict::Entry> entries;
-      if (!dictionary.find(word, entries)) failed = true;
-      text.clear();
-      for (const StarDict::Entry& entry : entries) {
-        const size_t before = text.size();
-        if (before > 0) text += '\n';
-        text += StarDict::HEADING;
-        text += entry.headword;
-        const size_t headed = text.size();
-        if (!dictionary.readDefinition(entry, text)) failed = true;
-        if (text.size() == headed) text.resize(before);
-        if (text.size() > MAX_TEXT_BYTES) break;
-      }
-      if (!text.empty()) return Result::Found;
+  bool answered = false;
+  for (const StarDict& dictionary : dictionaries) {
+    size_t found;
+    std::vector<StarDict::Entry> entries;
+    if (!dictionary.findFirst(words, found, entries)) failed = true;
+    if (entries.empty()) continue;
+
+    std::string definition;
+    for (const StarDict::Entry& entry : entries) {
+      const size_t before = definition.size();
+      if (before > 0) definition += '\n';
+      definition += StarDict::HEADING;
+      definition += entry.headword;
+      const size_t headed = definition.size();
+      if (!dictionary.readDefinition(entry, definition)) failed = true;
+      if (definition.size() == headed) definition.resize(before);
+      if (definition.size() > MAX_TEXT_BYTES) break;
     }
+    if (definition.empty()) continue;
+    text = std::move(definition);
+    if (source) *source = dictionary.getName();
+    if (found == 0) return Result::Found;
+    words.resize(found);  // a later dictionary only wins with an earlier word
+    answered = true;
   }
+  if (answered) return Result::Found;
   return failed ? Result::ReadError : Result::NotFound;
 }

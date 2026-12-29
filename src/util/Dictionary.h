@@ -19,10 +19,10 @@ class Dictionary {
   void buildIndex(const std::function<void()>& yield) const;
 
   // Tries each spelling as written, then its likely base forms. The first dictionary that knows the word answers.
-  // text gets the definition as lines; see StarDict::readDefinition.
-  Result lookUp(const std::vector<std::string>& spellings, std::string& text) const;
+  // text gets the definition as lines; see StarDict::readDefinition. source gets the name of the dictionary.
+  Result lookUp(const std::vector<std::string>& spellings, std::string& text, std::string* source = nullptr) const;
 
-  // Base forms an English word could come from: "stories" gives "story", "making" gives "make" and "mak".
+  // Base forms an English or Kannada word could come from: "stories" gives "story", "making" gives "make" and "mak".
   static std::vector<std::string> baseForms(const std::string& word);
 
  private:

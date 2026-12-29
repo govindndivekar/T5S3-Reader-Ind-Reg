@@ -19,13 +19,15 @@ class WordGameActivity final : public Activity {
   void render(RenderLock&&) override;
 
  private:
-  enum class Message : uint8_t { None, TooShort, UnknownWord, AlreadyTried };
+  enum class Message : uint8_t { None, TooShort, UnknownWord, AlreadyTried, NoMoreHints };
+  static constexpr size_t CLUE_BYTES = 200;
 
   // Everything that render() draws. The screen takes a moment to update, and typing goes on meanwhile.
   struct View {
     WordGame game;
     Message message = Message::None;
     bool help = false;
+    char clue[CLUE_BYTES] = "";  // shown when there is no message
   };
   struct Layout {
     Rect tiles;
@@ -51,10 +53,13 @@ class WordGameActivity final : public Activity {
   void press(char key);
   void nextWord();
   void showMeaning();
+  void giveHint();
+  void loadClue(View& next);
   void saveGame() const;
 
   void drawHelp() const;
   void drawTiles(const WordGame& game, const Layout& layout) const;
+  void drawKnownLetter(const Rect& rect, char letter) const;
   void drawTile(const Rect& rect, char letter, WordGame::Mark mark) const;
   void drawMessage(const View& shown, const Layout& layout) const;
   void drawKeyboard(const WordGame& game, const Layout& layout) const;

@@ -44,6 +44,13 @@ class WordGame {
   char getTyped(int index) const { return typed[index]; }
   // The best mark this letter got in any guess.
   Mark getLetterMark(char letter) const;
+  // The letter at this place of the answer if the player knows it, from a hint or an earlier guess; otherwise '\0'.
+  char getKnownLetter(int index) const;
+  // Shows the first letter that is not known yet. Returns false if only one letter is left to find.
+  bool revealLetter();
+  // Whether the player asked for the clue about this word's meaning.
+  bool hasClue() const { return clue; }
+  void useClue() { clue = true; }
   std::string getAnswer() const { return {answer.begin(), answer.end()}; }
   const Score& getScore() const { return score; }
 
@@ -54,6 +61,8 @@ class WordGame {
 
   static Marks mark(const Word& guess, const Word& answer);
   static bool isKnownWord(const Word& word);
+  // Picks a meaning that does not contain the answer from the text of a dictionary. Empty if there is none.
+  static std::string makeClue(const std::string& definitions, const std::string& answer);
 
  private:
   void setAnswer(uint32_t index);
@@ -64,5 +73,7 @@ class WordGame {
   uint8_t guessCount = 0;
   Word typed{};
   uint8_t typedCount = 0;
+  uint8_t revealed = 0;  // one bit for each letter of the answer
+  bool clue = false;
   Score score;
 };

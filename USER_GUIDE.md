@@ -323,6 +323,8 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 * **Circled letter:** The word has this letter, in another place.
 * **Faded letter:** The word does not have this letter.
 
+The first letter of the word is given, in the corner of its box. **Hint** at the bottom shows the meaning, if a dictionary is installed, and then one more letter each time. Letters found by a guess also stay in the corner of their box.
+
 The game and the score are saved on the SD card after every guess, in `/.crosspoint/wordgame.txt`. After a game, **Meaning** looks the word up if a dictionary is installed, and **Next word** starts a new one.
 
 ### Supported Languages

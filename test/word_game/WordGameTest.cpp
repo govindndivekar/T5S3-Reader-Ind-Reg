@@ -128,7 +128,7 @@ void testSaving() {
 
   const std::string before = copy.save();
   const std::string good = game.save();
-  for (size_t length = 0; length < good.size() - 2; ++length) CHECK(!copy.load(good.substr(0, length)));
+  for (size_t length = 0; length < good.size() - 1 - 1; ++length) CHECK(!copy.load(good.substr(0, length)));
   CHECK(!copy.load(""));
   CHECK(!copy.load("wordgame9 0 0 0 0 7 crane 0"));
   CHECK(!copy.load("wordgame1 0 0 0 0 7 crane 9"));
@@ -143,9 +143,36 @@ void testSaving() {
   old.next();
   CHECK(old.getState() == WordGame::State::Playing);
 }
+
+void testHints() {
+  WordGame game = gameFor("crane");  // saved by the version without hints
+  CHECK(game.getKnownLetter(0) == 'c' && game.getKnownLetter(1) == '\0');
+  CHECK(game.getLetterMark('c') == WordGame::Mark::Correct);
+  play(game, "grain");
+  CHECK(game.getKnownLetter(1) == 'r' && game.getKnownLetter(2) == 'a');
+  CHECK(!game.hasClue());
+  game.useClue();
+  CHECK(game.revealLetter() && game.getKnownLetter(3) == 'n');
+  CHECK(!game.revealLetter() && game.getKnownLetter(4) == '\0');  // the last letter is never given
+  WordGame copy;
+  CHECK(copy.load(game.save()));
+  CHECK(copy.hasClue() && copy.getKnownLetter(3) == 'n' && copy.save() == game.save());
+  play(game, "crane");
+  CHECK(!game.revealLetter());
+  game.next();
+  CHECK(!game.hasClue() && game.getKnownLetter(0) == game.getAnswer()[0] && game.getKnownLetter(1) == '\0');
+
+  const std::string river = "\x01river\n\x01noun\n1. a River bank\n\"the river\"\n2. a large stream\n";
+  CHECK(WordGame::makeClue(river, "river") == "a large stream");
+  CHECK(WordGame::makeClue("\x01river\n1. a River or rivers", "river") == "a ___ or ___s");
+  CHECK(WordGame::makeClue("1. a leader (1877-1923)\n1. a house", "villa") == "a house");
+  CHECK(WordGame::makeClue("1. a leader (1877-1923)", "villa") == "a leader (1877-1923)");
+  CHECK(WordGame::makeClue("\x01river\nno meaning. here", "river").empty());
+}
 }  // namespace
 
 int main() {
+  testHints();
   testMarks();
   testLists();
   testPlaying();

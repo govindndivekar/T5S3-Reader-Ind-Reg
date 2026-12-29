@@ -7,7 +7,9 @@
 #include "WordGameWords.h"
 
 namespace {
-constexpr const char* SAVE_HEADER = "wordgame1";
+constexpr const char* SAVE_HEADER = "wordgame2";
+constexpr const char* SAVE_HEADER_WITHOUT_HINTS = "wordgame1";
+constexpr uint8_t FIRST_LETTER = 1;
 
 bool isWord(const std::string& text) {
   return text.size() == WordGame::LETTERS &&
@@ -28,6 +30,8 @@ void WordGame::setAnswer(const uint32_t index) {
   std::copy_n(WordGameWords::ANSWERS + answerIndex * LETTERS, LETTERS, answer.begin());
   guessCount = 0;
   typedCount = 0;
+  revealed = FIRST_LETTER;  // the first letter is always given
+  clue = false;
 }
 
 void WordGame::next() {
@@ -95,8 +99,59 @@ WordGame::Marks WordGame::mark(const Word& guess, const Word& answer) {
   return marks;
 }
 
+char WordGame::getKnownLetter(const int index) const {
+  if (revealed & (1 << index)) return answer[index];
+  for (int guess = 0; guess < guessCount; ++guess) {
+    if (guesses[guess][index] == answer[index]) return answer[index];
+  }
+  return '\0';
+}
+
+bool WordGame::revealLetter() {
+  int unknown = 0;
+  int first = 0;
+  for (int i = LETTERS - 1; i >= 0; --i) {
+    if (getKnownLetter(i) != '\0') continue;
+    unknown++;
+    first = i;
+  }
+  if (getState() != State::Playing || unknown <= 1) return false;
+  revealed |= 1 << first;
+  return true;
+}
+
+std::string WordGame::makeClue(const std::string& definitions, const std::string& answer) {
+  std::string masked;
+  std::istringstream in(definitions);
+  for (std::string line; std::getline(in, line);) {
+    // Meanings are numbered. Headings and example sentences are not.
+    const size_t start = line.find(". ");
+    if (start == std::string::npos || start == 0 || line.find_first_not_of("0123456789") != start) continue;
+    line.erase(0, start + 2);
+    std::string lowercase = line;
+    std::transform(line.begin(), line.end(), lowercase.begin(),
+                   [](const char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    size_t at = lowercase.find(answer);
+    // "Villa" is also a person: "Mexican revolutionary leader (1877-1923)". Such names make poor clues.
+    const size_t year = line.find("(1");
+    const bool person = year != std::string::npos && line.find_first_not_of("0123456789", year + 1) == year + 5;
+    if (at == std::string::npos && !person) return line;
+    if (!masked.empty()) continue;
+    while (at != std::string::npos) {
+      line.replace(at, answer.size(), "___");
+      lowercase.replace(at, answer.size(), "___");
+      at = lowercase.find(answer, at);
+    }
+    masked = line;
+  }
+  return masked;
+}
+
 WordGame::Mark WordGame::getLetterMark(const char letter) const {
   Mark best = Mark::None;
+  for (int i = 0; i < LETTERS; ++i) {
+    if ((revealed & (1 << i)) && answer[i] == letter) return Mark::Correct;
+  }
   for (int guess = 0; guess < guessCount; ++guess) {
     const Marks marks = getMarks(guess);
     for (int i = 0; i < LETTERS; ++i) {
@@ -134,6 +189,8 @@ std::string WordGame::save() const {
   text += " " + getAnswer();
   add(guessCount);
   for (int i = 0; i < guessCount; ++i) text.append(" ").append(guesses[i].begin(), guesses[i].end());
+  add(revealed);
+  add(clue);
   return text + "\n";
 }
 
@@ -146,7 +203,8 @@ bool WordGame::load(const std::string& text) {
   unsigned index = 0;
   unsigned count = 0;
   in >> index >> word >> count;
-  if (!in || header != SAVE_HEADER || !isWord(word) || count > MAX_GUESSES) return false;
+  if (!in || (header != SAVE_HEADER && header != SAVE_HEADER_WITHOUT_HINTS) || !isWord(word) || count > MAX_GUESSES)
+    return false;
   loaded.setAnswer(index);
   loaded.answer = toWord(word);
   for (unsigned i = 0; i < count; ++i) {
@@ -154,6 +212,11 @@ bool WordGame::load(const std::string& text) {
     loaded.guesses[i] = toWord(word);
   }
   loaded.guessCount = static_cast<uint8_t>(count);
+  if (header == SAVE_HEADER) {
+    unsigned revealedLetters = 0;
+    if (!(in >> revealedLetters >> loaded.clue) || revealedLetters >= (1u << LETTERS)) return false;
+    loaded.revealed = static_cast<uint8_t>(revealedLetters);
+  }
   *this = loaded;
   return true;
 }

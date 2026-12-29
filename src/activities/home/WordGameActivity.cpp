@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Utf8.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include "MappedInputManager.h"
 #include "activities/reader/DictionaryActivity.h"
 #include "fontIds.h"
+#include "util/Dictionary.h"
 
 namespace {
 constexpr const char* SAVE_FILE = "/.crosspoint/wordgame.txt";
@@ -25,7 +27,9 @@ constexpr int KEY_ROWS = 3;
 constexpr int KEYS_PER_ROW = 10;
 constexpr int KEY_HEIGHT = 74;
 constexpr int KEYBOARD_MARGIN = 8;
-constexpr int MESSAGE_HEIGHT = 44;
+constexpr int CLUE_FONT = UI_10_FONT_ID;
+constexpr int CLUE_LINES = 2;
+constexpr int MESSAGE_HEIGHT = 64;
 constexpr int BUTTON_HEIGHT = 64;
 constexpr int SPACING = 12;
 
@@ -43,6 +47,7 @@ void WordGameActivity::onEnter() {
     if (!saved.isEmpty()) LOG_ERR("GAME", "The saved word game is damaged; starting over");
     next.help = true;
   }
+  if (next.game.hasClue()) loadClue(next);
   show(next);
 }
 
@@ -90,7 +95,40 @@ void WordGameActivity::press(const char key) {
 void WordGameActivity::nextWord() {
   View next = view;
   next.message = Message::None;
+  next.clue[0] = '\0';
   next.game.next();
+  show(next);
+  saveGame();
+}
+
+void WordGameActivity::loadClue(View& next) {
+  Dictionary dictionary;
+  dictionary.open();
+  if (dictionary.needsIndex()) {
+    RenderLock lock(*this);
+    GUI.drawPopup(renderer, tr(STR_DICTIONARY_INDEXING));
+    dictionary.buildIndex([] { delay(1); });
+  }
+  const std::string answer = next.game.getAnswer();
+  std::string text;
+  if (dictionary.lookUp({answer}, text) != Dictionary::Result::Found) return;
+  std::string clue = WordGame::makeClue(text, answer);
+  constexpr int MAX_BYTES = sizeof(next.clue) - 1;
+  if (clue.size() > MAX_BYTES) clue.resize(utf8SafeTruncateBuffer(clue.c_str(), MAX_BYTES));
+  std::snprintf(next.clue, sizeof(next.clue), "%s", clue.c_str());
+}
+
+// The first hint is the meaning, if a dictionary has it. Each one after that is a letter.
+void WordGameActivity::giveHint() {
+  if (view.help || view.game.getState() != WordGame::State::Playing) return;
+  View next = view;
+  next.message = Message::None;
+  if (!next.game.hasClue()) {
+    next.game.useClue();
+    loadClue(next);
+  }
+  const bool newClue = !view.game.hasClue() && next.clue[0] != '\0';
+  if (!newClue && !next.game.revealLetter()) next.message = Message::NoMoreHints;
   show(next);
   saveGame();
 }
@@ -119,6 +157,8 @@ void WordGameActivity::loop() {
     } else {
       onGoHome();
     }
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    giveHint();
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
     View next = view;
     next.help = !view.help;
@@ -236,6 +276,11 @@ void WordGameActivity::drawTile(const Rect& rect, const char letter, const WordG
   if (mark == WordGame::Mark::Absent) fade(rect);
 }
 
+void WordGameActivity::drawKnownLetter(const Rect& rect, const char letter) const {
+  const char text[] = {static_cast<char>(letter - 'a' + 'A'), '\0'};
+  renderer.drawText(UI_12_FONT_ID, rect.x + 7, rect.y + 2, text, true, EpdFontFamily::BOLD);
+}
+
 void WordGameActivity::drawTiles(const WordGame& game, const Layout& layout) const {
   for (int row = 0; row < WordGame::MAX_GUESSES; ++row) {
     const bool guessed = row < game.getGuessCount();
@@ -247,7 +292,11 @@ void WordGameActivity::drawTiles(const WordGame& game, const Layout& layout) con
       } else if (row == game.getGuessCount() && column < game.getTypedCount()) {
         letter = game.getTyped(column);
       }
-      drawTile(getTile(layout, row, column), letter, marks[column]);
+      const Rect tile = getTile(layout, row, column);
+      drawTile(tile, letter, marks[column]);
+      const char known = game.getKnownLetter(column);
+      const bool typing = row == game.getGuessCount() && game.getState() == WordGame::State::Playing;
+      if (typing && known != '\0') drawKnownLetter(tile, known);
     }
   }
 }
@@ -265,10 +314,20 @@ void WordGameActivity::drawMessage(const View& shown, const Layout& layout) cons
       break;
     }
     case WordGame::State::Playing:
-      if (shown.message == Message::None) return;
+      if (shown.message == Message::None) {
+        const auto lines = renderer.wrappedText(CLUE_FONT, shown.clue, layout.message.width - 2 * SPACING, CLUE_LINES);
+        const int lineHeight = renderer.getLineHeight(CLUE_FONT);
+        int y = layout.message.y + (layout.message.height - static_cast<int>(lines.size()) * lineHeight) / 2;
+        for (const std::string& line : lines) {
+          renderer.drawCenteredText(CLUE_FONT, y, line.c_str());
+          y += lineHeight;
+        }
+        return;
+      }
       std::snprintf(text, sizeof(text), "%s",
                     shown.message == Message::TooShort      ? tr(STR_WORD_GAME_TOO_SHORT)
                     : shown.message == Message::UnknownWord ? tr(STR_WORD_GAME_UNKNOWN)
+                    : shown.message == Message::NoMoreHints ? tr(STR_WORD_GAME_NO_MORE_HINTS)
                                                             : tr(STR_WORD_GAME_REPEATED));
       break;
   }
@@ -366,6 +425,7 @@ void WordGameActivity::drawHelp() const {
   drawExample('r', WordGame::Mark::Correct, tr(STR_WORD_GAME_HOW_CORRECT));
   drawExample('e', WordGame::Mark::Present, tr(STR_WORD_GAME_HOW_PRESENT));
   drawExample('d', WordGame::Mark::Absent, tr(STR_WORD_GAME_HOW_ABSENT));
+  drawParagraph(tr(STR_WORD_GAME_HOW_HINTS));
   drawParagraph(tr(STR_WORD_GAME_HOW_SAVED));
   drawButton(Rect(left, y + SPACING, width, BUTTON_HEIGHT), tr(STR_WORD_GAME_START), true);
 }
@@ -391,7 +451,9 @@ void WordGameActivity::render(RenderLock&&) {
       drawResult(shown.game, layout);
     }
   }
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", shown.help ? "" : tr(STR_WORD_GAME_HELP));
+  const bool playing = !shown.help && shown.game.getState() == WordGame::State::Playing;
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", playing ? tr(STR_WORD_GAME_HINT) : "",
+                                            shown.help ? "" : tr(STR_WORD_GAME_HELP));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   // Typing changes one tile, so only that is updated. The whole screen follows with each guess, which also cleans it.

@@ -196,6 +196,7 @@ HalDisplay::HalDisplay() = default;
 
 HalDisplay::~HalDisplay() {
   free(epdFrameBuffer);
+  free(shownBuffer);
   free(frameBuffer);
   free(grayscaleLsbBuffer);
   free(grayscaleMsbBuffer);
@@ -212,6 +213,9 @@ void HalDisplay::begin() {
   }
   if (!epdFrameBuffer) {
     epdFrameBuffer = allocatePsramBuffer(kPackedBufferSize);
+  }
+  if (!shownBuffer) {
+    shownBuffer = allocatePlane();
   }
   if (!frameBuffer || !epdFrameBuffer) {
     LOG_ERR("DSP", "Failed to allocate EPD47 framebuffers");
@@ -281,6 +285,24 @@ void HalDisplay::drawImageTransparent(const uint8_t* imageData, const uint16_t x
   }
 }
 
+// Expands 1-bit pixels, 1 = white, to the 4-bit image that is sent to the panel. getByte returns a byte of the 1-bit
+// image.
+template <typename GetByte>
+void HalDisplay::packForPanel(const GetByte& getByte) {
+  size_t packedIndex = 0;
+  for (uint32_t i = 0; i < BUFFER_SIZE; ++i) {
+    const uint8_t source = getByte(i);
+    for (uint8_t bit = 0; bit < 8; bit += 2) {
+      const uint8_t left = (source & (0x80 >> bit)) ? 0x0F : 0x00;
+      const uint8_t right = (source & (0x40 >> bit)) ? 0x0F : 0x00;
+      const uint8_t packed = static_cast<uint8_t>(left | (right << 4));
+      epdFrameBuffer[flipOutput ? kPackedBufferSize - 1 - packedIndex : packedIndex] =
+          flipOutput ? static_cast<uint8_t>((packed >> 4) | (packed << 4)) : packed;
+      packedIndex++;
+    }
+  }
+}
+
 void HalDisplay::displayBuffer(RefreshMode mode, bool turnOffScreen) {
   (void)turnOffScreen;
   if (!displayReady || !frameBuffer || !epdFrameBuffer) {
@@ -306,17 +328,10 @@ void HalDisplay::displayBuffer(RefreshMode mode, bool turnOffScreen) {
   // The LilyGo 1-bit output path does not use DrawMode_t and produces a
   // different scan ordering from the supported 4-bit path. Expand the logical
   // 1=white, 0=black framebuffer to pure 4-bit white/black pixels instead.
-  size_t packedIndex = 0;
-  for (uint32_t i = 0; i < BUFFER_SIZE; ++i) {
-    const uint8_t source = frameBuffer[i];
-    for (uint8_t bit = 0; bit < 8; bit += 2) {
-      const uint8_t left = (source & (0x80 >> bit)) ? 0x0F : 0x00;
-      const uint8_t right = (source & (0x40 >> bit)) ? 0x0F : 0x00;
-      const uint8_t packed = static_cast<uint8_t>(left | (right << 4));
-      epdFrameBuffer[flipOutput ? kPackedBufferSize - 1 - packedIndex : packedIndex] =
-          flipOutput ? static_cast<uint8_t>((packed >> 4) | (packed << 4)) : packed;
-      packedIndex++;
-    }
+  packForPanel([this](const uint32_t i) { return frameBuffer[i]; });
+  if (shownBuffer) {
+    memcpy(shownBuffer, frameBuffer, BUFFER_SIZE);
+    shownBufferValid = true;
   }
 
   epd_poweron();
@@ -327,6 +342,65 @@ void HalDisplay::displayBuffer(RefreshMode mode, bool turnOffScreen) {
   refreshCycleCount = mode == FAST_REFRESH ? refreshCycleCount + 1 : 0;
   forcedRefreshPending = false;
   forceFullRefresh = false;
+  pendingDisplayEffect = EFFECT_NONE;
+}
+
+void HalDisplay::displayChanges() {
+  if (!displayReady || !frameBuffer || !epdFrameBuffer) {
+    return;
+  }
+  if (!shownBufferValid || forceFullRefresh || forcedRefreshPending) {
+    displayBuffer(FAST_REFRESH);
+    return;
+  }
+
+  uint32_t firstByte = DISPLAY_WIDTH_BYTES;
+  uint32_t lastByte = 0;
+  uint32_t firstRow = DISPLAY_HEIGHT;
+  uint32_t lastRow = 0;
+  bool erases = false;
+  for (uint32_t row = 0; row < DISPLAY_HEIGHT; ++row) {
+    for (uint32_t byte = 0; byte < DISPLAY_WIDTH_BYTES; ++byte) {
+      const uint32_t i = row * DISPLAY_WIDTH_BYTES + byte;
+      const uint8_t changed = frameBuffer[i] ^ shownBuffer[i];
+      if (changed == 0) continue;
+      if (byte < firstByte) firstByte = byte;
+      if (byte > lastByte) lastByte = byte;
+      if (row < firstRow) firstRow = row;
+      lastRow = row;
+      erases = erases || (changed & frameBuffer[i]) != 0;
+    }
+  }
+  if (firstRow == DISPLAY_HEIGHT) {
+    return;
+  }
+
+  // White pixels of the image are not driven, so whatever is left white here stays as it is on the screen.
+  epd_poweron();
+  if (erases) {
+    packForPanel([&](const uint32_t i) -> uint8_t {
+      const uint32_t row = i / DISPLAY_WIDTH_BYTES;
+      const uint32_t byte = i % DISPLAY_WIDTH_BYTES;
+      const bool inside = row >= firstRow && row <= lastRow && byte >= firstByte && byte <= lastByte;
+      return inside ? frameBuffer[i] : 0xFF;
+    });
+    Rect_t area{.x = static_cast<int32_t>(firstByte * 8),
+                .y = static_cast<int32_t>(firstRow),
+                .width = static_cast<int32_t>((lastByte - firstByte + 1) * 8),
+                .height = static_cast<int32_t>(lastRow - firstRow + 1)};
+    if (flipOutput) {
+      area.x = DISPLAY_WIDTH - area.x - area.width;
+      area.y = DISPLAY_HEIGHT - area.y - area.height;
+    }
+    epd_clear_area_cycles(area, 1, 30);
+  } else {
+    // Only new black pixels: nothing has to be cleared, so nothing flashes.
+    packForPanel(
+        [this](const uint32_t i) -> uint8_t { return frameBuffer[i] | static_cast<uint8_t>(~shownBuffer[i]); });
+  }
+  imageDrawer.draw(epdFrameBuffer);
+  epd_poweroff_all();
+  memcpy(shownBuffer, frameBuffer, BUFFER_SIZE);
   pendingDisplayEffect = EFFECT_NONE;
 }
 
@@ -447,6 +521,7 @@ void HalDisplay::displayGrayBuffer(RefreshMode mode) {
   imageDrawer.draw(epdFrameBuffer);
   epd_poweroff_all();
 
+  shownBufferValid = false;
   refreshCycleCount = 0;
   forcedRefreshPending = false;
   forceFullRefresh = false;

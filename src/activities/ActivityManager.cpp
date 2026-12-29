@@ -11,6 +11,7 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
+#include "home/MathGameActivity.h"
 #include "home/RecentBooksActivity.h"
 #include "home/WordGameActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -283,6 +284,10 @@ void ActivityManager::goToBrowser() {
 
 void ActivityManager::goToWordGame() {
   replaceActivity(std::make_unique<WordGameActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToMathGame() {
+  replaceActivity(std::make_unique<MathGameActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
 
 void ActivityManager::goToReader(std::string path, const HalDisplay::RefreshMode replaceRefreshMode) {

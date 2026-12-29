@@ -1205,6 +1205,8 @@ void GfxRenderer::displayBuffer(const HalDisplay::RefreshMode refreshMode) const
   display.displayBuffer(refreshMode);
 }
 
+void GfxRenderer::displayChanges() const { display.displayChanges(); }
+
 void GfxRenderer::requestNextRefresh(const HalDisplay::RefreshMode refreshMode) const {
   display.requestNextRefresh(refreshMode);
 }

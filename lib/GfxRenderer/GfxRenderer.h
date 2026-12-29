@@ -117,6 +117,7 @@ class GfxRenderer {
   int getScreenWidth() const;
   int getScreenHeight() const;
   void displayBuffer(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
+  void displayChanges() const;  // see HalDisplay::displayChanges()
   void requestNextRefresh(HalDisplay::RefreshMode refreshMode = HalDisplay::HALF_REFRESH) const;
   void requestNextDisplayEffect(HalDisplay::DisplayEffect effect) const;
   void requestNextPageTurnEffect(bool isForwardTurn) const;

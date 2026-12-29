@@ -316,6 +316,17 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 
 `scripts/dictionary/build_wordnet.py` builds an English dictionary from [WordNet 3.0](https://wordnet.princeton.edu/). WordNet covers nouns, verbs, adjectives and adverbs, so small words such as *the*, *with* and *which* are not in it.
 
+### Word Game
+**Word Game** on the home screen hides an English word of five letters. Find it in six guesses, typed on the on-screen keyboard. It works offline.
+
+* **Black tile:** The word has this letter, in this place.
+* **Circled letter:** The word has this letter, in another place.
+* **Faded letter:** The word does not have this letter.
+
+The first letter of the word is given, in the corner of its box. **Hint** at the bottom shows the meaning, if a dictionary is installed, and then one more letter each time. Letters found by a guess also stay in the corner of their box.
+
+The game and the score are saved on the SD card after every guess, in `/.crosspoint/wordgame.txt`. After a game, **Meaning** looks the word up if a dictionary is installed, and **Next word** starts a new one.
+
 ### Supported Languages
 
 The menus are in English. Books can use:

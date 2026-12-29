@@ -60,6 +60,9 @@ class HalDisplay {
                             bool fromProgmem = false) const;
 
   void displayBuffer(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
+  // Updates only the part of the screen that differs from what it shows, without flashing the rest. Traces of old
+  // pixels add up, so call displayBuffer() now and then too.
+  void displayChanges();
   void refreshDisplay(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
 
   // When enabled, the physical panel output is mirrored 180° (whole UI upside down).
@@ -96,6 +99,11 @@ class HalDisplay {
   lgfx::LGFX_Sprite* panelCanvas = nullptr;
 #elif defined(BOARD_LILYGO_EPD47_S3)
   uint8_t* epdFrameBuffer = nullptr;
+  uint8_t* shownBuffer = nullptr;  // what the screen shows, if that was black and white
+  bool shownBufferValid = false;
+
+  template <typename GetByte>
+  void packForPanel(const GetByte& getByte);
 #endif
   uint8_t* frameBuffer = nullptr;
   uint8_t* grayscaleLsbBuffer = nullptr;

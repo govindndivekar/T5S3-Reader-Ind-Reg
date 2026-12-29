@@ -634,6 +634,9 @@ void HalDisplay::displayBuffer(HalDisplay::RefreshMode mode, bool turnOffScreen)
   grayscaleBaseCaptured = false;
 }
 
+// The panel driver compares the image with what is shown by itself.
+void HalDisplay::displayChanges() { displayBuffer(FAST_REFRESH); }
+
 void HalDisplay::refreshDisplay(HalDisplay::RefreshMode mode, bool turnOffScreen) { displayBuffer(mode, turnOffScreen); }
 
 void HalDisplay::setFlipOutput(bool enabled) {

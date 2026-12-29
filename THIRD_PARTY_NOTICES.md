@@ -18,3 +18,10 @@ corresponding source used for that build, including the pinned LilyGo-EPD47
 driver source, build configuration, scripts, notices, and any local changes.
 Publishing only a link to the upstream repository is not a substitute for
 providing the corresponding source. The T5S3 build does not link this driver.
+
+## Word game word lists
+
+`lib/WordGame/WordGameWords.cpp` is made from
+[SCOWL](http://wordlist.sourceforge.net/) (Spell Checker Oriented Word Lists)
+2020.12.07 by `scripts/wordgame/build_word_lists.py`. Its full notice, with
+those of its sources, is in `lib/WordGame/SCOWL-COPYRIGHT.txt`.

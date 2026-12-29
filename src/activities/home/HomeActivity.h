@@ -27,6 +27,7 @@ class HomeActivity final : public Activity {
   void onSettingsOpen();
   void onFileTransferOpen();
   void onOpdsBrowserOpen();
+  void onWordGameOpen();
   void activateSelection(int index);
 
   int getMenuItemCount() const;

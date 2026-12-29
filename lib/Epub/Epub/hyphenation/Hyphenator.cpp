@@ -304,7 +304,7 @@ std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string& w
   std::vector<Hyphenator::BreakInfo> breaks;
   breaks.reserve(indexes.size());
   for (const size_t idx : indexes) {
-    // Kannada and Devanagari words carry on to the next line without a hyphen.
+    // Words in Indian scripts carry on to the next line without a hyphen.
     breaks.push_back({byteOffsetForIndex(cps, idx), !FallbackText::isShapedScript(cps[idx].value)});
   }
 

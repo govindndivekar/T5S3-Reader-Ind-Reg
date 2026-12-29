@@ -286,12 +286,14 @@ static bool isIgnorable(const uint32_t cp) {
 }
 
 // Splits the dotted and barred letters of Indian-language transliteration (U+1E00 to U+1E99) into a base letter and a
-// mark that every built-in font has, so that they keep the font's own style. Returns false for other codepoints.
-static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark) {
+// mark that every built-in font has, so that they keep the font's own style. A few letters have a second mark, which is
+// 0 for the others. Returns false for other codepoints.
+static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark, uint32_t* secondMark) {
   struct Entry {
     uint16_t cp;
     uint16_t base;
     uint16_t mark;
+    uint16_t secondMark = 0;
   };
   // clang-format off
   static constexpr Entry entries[] = {
@@ -308,7 +310,8 @@ static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark) {
       {0x1E2A, 0x0048, 0x032E}, {0x1E2B, 0x0068, 0x032E}, {0x1E2C, 0x0049, 0x0330}, {0x1E2D, 0x0069, 0x0330},
       {0x1E2E, 0x00CF, 0x0301}, {0x1E2F, 0x00EF, 0x0301}, {0x1E30, 0x004B, 0x0301}, {0x1E31, 0x006B, 0x0301},
       {0x1E32, 0x004B, 0x0323}, {0x1E33, 0x006B, 0x0323}, {0x1E34, 0x004B, 0x0331}, {0x1E35, 0x006B, 0x0331},
-      {0x1E36, 0x004C, 0x0323}, {0x1E37, 0x006C, 0x0323}, {0x1E3A, 0x004C, 0x0331}, {0x1E3B, 0x006C, 0x0331},
+      {0x1E36, 0x004C, 0x0323}, {0x1E37, 0x006C, 0x0323}, {0x1E38, 0x004C, 0x0323, 0x0304},
+      {0x1E39, 0x006C, 0x0323, 0x0304}, {0x1E3A, 0x004C, 0x0331}, {0x1E3B, 0x006C, 0x0331},
       {0x1E3C, 0x004C, 0x032D}, {0x1E3D, 0x006C, 0x032D}, {0x1E3E, 0x004D, 0x0301}, {0x1E3F, 0x006D, 0x0301},
       {0x1E40, 0x004D, 0x0307}, {0x1E41, 0x006D, 0x0307}, {0x1E42, 0x004D, 0x0323}, {0x1E43, 0x006D, 0x0323},
       {0x1E44, 0x004E, 0x0307}, {0x1E45, 0x006E, 0x0307}, {0x1E46, 0x004E, 0x0323}, {0x1E47, 0x006E, 0x0323},
@@ -317,6 +320,7 @@ static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark) {
       {0x1E50, 0x014C, 0x0300}, {0x1E51, 0x014D, 0x0300}, {0x1E52, 0x014C, 0x0301}, {0x1E53, 0x014D, 0x0301},
       {0x1E54, 0x0050, 0x0301}, {0x1E55, 0x0070, 0x0301}, {0x1E56, 0x0050, 0x0307}, {0x1E57, 0x0070, 0x0307},
       {0x1E58, 0x0052, 0x0307}, {0x1E59, 0x0072, 0x0307}, {0x1E5A, 0x0052, 0x0323}, {0x1E5B, 0x0072, 0x0323},
+      {0x1E5C, 0x0052, 0x0323, 0x0304}, {0x1E5D, 0x0072, 0x0323, 0x0304},
       {0x1E5E, 0x0052, 0x0331}, {0x1E5F, 0x0072, 0x0331}, {0x1E60, 0x0053, 0x0307}, {0x1E61, 0x0073, 0x0307},
       {0x1E62, 0x0053, 0x0323}, {0x1E63, 0x0073, 0x0323}, {0x1E64, 0x015A, 0x0307}, {0x1E65, 0x015B, 0x0307},
       {0x1E66, 0x0160, 0x0307}, {0x1E67, 0x0161, 0x0307}, {0x1E6A, 0x0054, 0x0307}, {0x1E6B, 0x0074, 0x0307},
@@ -340,6 +344,7 @@ static bool decomposeLetter(const uint32_t cp, uint32_t* base, uint32_t* mark) {
   if (it == end || it->cp != cp) return false;
   *base = it->base;
   *mark = it->mark;
+  *secondMark = it->secondMark;
   return true;
 }
 
@@ -368,10 +373,12 @@ static const char* prepareText(const EpdFontFamily& font, const char* text, cons
 
     uint32_t base = 0;
     uint32_t mark = 0;
-    const bool candidate = cp >= 0x1E00 && (isIgnorable(cp) || decomposeLetter(cp, &base, &mark));
+    uint32_t secondMark = 0;
+    const bool candidate = cp >= 0x1E00 && (isIgnorable(cp) || decomposeLetter(cp, &base, &mark, &secondMark));
     // Joiners matter to the shaped scripts, so fallbackRunEnd() gets to see them.
     const bool rewrite = candidate && !FallbackText::isJoiner(cp) && !font.hasGlyph(cp, style) &&
-                         (base == 0 || (font.hasGlyph(base, style) && font.hasGlyph(mark, style)));
+                         (base == 0 || (font.hasGlyph(base, style) && font.hasGlyph(mark, style) &&
+                                        (secondMark == 0 || font.hasGlyph(secondMark, style))));
     if (rewrite && !changed) {
       changed = true;
       storage.assign(text, start - text);
@@ -379,6 +386,7 @@ static const char* prepareText(const EpdFontFamily& font, const char* text, cons
     if (rewrite && base != 0) {
       appendUtf8(storage, base);
       appendUtf8(storage, mark);
+      if (secondMark != 0) appendUtf8(storage, secondMark);
     } else if (!rewrite && changed) {
       storage.append(start, p - start);
     }
@@ -419,6 +427,42 @@ static int32_t renderFallbackRun(const GfxRenderer& renderer, const GfxRenderer:
     }
   };
   return FallbackText::draw(begin, end, fallbackPixelsPerEm(font), drawGlyph, &context);
+}
+
+// Draws a combining mark that the font lacks over (or under) the letter before it.
+template <TextRotation rotation>
+static void renderFallbackMark(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
+                               const EpdFontFamily& font, const char* begin, const char* end, const int baseX,
+                               const int baseY, const int baseLeft, const int baseWidth, const int baseTop,
+                               const bool pixelState, const EpdFontFamily::Style style) {
+  struct Context {
+    const GfxRenderer& renderer;
+    GfxRenderer::RenderMode renderMode;
+    int ascender;
+    int baseX;
+    int baseY;
+    int baseLeft;
+    int baseWidth;
+    int baseTop;
+    bool pixelState;
+  } context{renderer, renderMode, font.getData(style)->ascender, baseX, baseY, baseLeft, baseWidth, baseTop, pixelState};
+
+  const auto drawMark = [](void* ctx, const FallbackText::Glyph& mark) {
+    const auto& c = *static_cast<const Context*>(ctx);
+    const int raiseBy = combiningMark::raiseAboveBase(mark.top, mark.height, c.baseTop);
+    int x = c.baseX;
+    int y = c.baseY;
+    if constexpr (rotation == TextRotation::Rotated90CW) {
+      x -= raiseBy;
+      y = combiningMark::centerOverRotated90CW(c.baseY, c.baseLeft, c.baseWidth, mark.left, mark.width);
+    } else {
+      x = combiningMark::centerOver(c.baseX, c.baseLeft, c.baseWidth, mark.left, mark.width);
+      y -= raiseBy;
+    }
+    renderBitmapImpl<rotation>(c.renderer, c.renderMode, mark.bitmap, true, mark.width, mark.height, mark.left,
+                               mark.top, c.ascender, x, y, c.pixelState);
+  };
+  FallbackText::draw(begin, end, fallbackPixelsPerEm(font), drawMark, &context);
 }
 
 // IMPORTANT: This function is in critical rendering path and is called for every pixel. Please keep it as simple and
@@ -519,10 +563,16 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
       text = runEnd;
       continue;
     }
+    const char* cpStart = text;
     cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
     if (cp == 0) break;
 
     if (utf8IsCombiningMark(cp)) {
+      if (!font.hasGlyph(cp, style)) {
+        renderFallbackMark<TextRotation::None>(*this, renderMode, font, cpStart, text, lastBaseX, yPos, lastBaseLeft,
+                                                lastBaseWidth, lastBaseTop, black, style);
+        continue;
+      }
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
       if (!combiningGlyph) continue;
       const int raiseBy = combiningMark::raiseAboveBase(combiningGlyph->top, combiningGlyph->height, lastBaseTop);
@@ -1517,10 +1567,16 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
       text = runEnd;
       continue;
     }
+    const char* cpStart = text;
     cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
     if (cp == 0) break;
 
     if (utf8IsCombiningMark(cp)) {
+      if (!font.hasGlyph(cp, style)) {
+        renderFallbackMark<TextRotation::Rotated90CW>(*this, renderMode, font, cpStart, text, x, lastBaseY, lastBaseLeft,
+                                                lastBaseWidth, lastBaseTop, black, style);
+        continue;
+      }
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
       if (!combiningGlyph) continue;
       const int raiseBy = combiningMark::raiseAboveBase(combiningGlyph->top, combiningGlyph->height, lastBaseTop);

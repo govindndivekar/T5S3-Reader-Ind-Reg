@@ -343,11 +343,11 @@ Each level keeps its own puzzle. The puzzles and the score are saved on the SD c
 The menus are in English. Books can use:
 
 *   **Latin script:** English and other languages written in the Latin alphabet, including the dotted and long letters of romanised Indian words.
-*   **Kannada and Devanagari.**
+*   **Kannada, Devanagari (Hindi, Marathi, Sanskrit), Telugu, Tamil, Malayalam and Bengali.** Marathi letter shapes are used when the book says that it is in Marathi.
 
 Words are hyphenated by English rules only.
 
-What is not supported: Cyrillic, Chinese, Japanese, Korean, Hebrew, Arabic, Farsi, and Indian scripts other than Kannada and Devanagari. An SD card font can add Cyrillic.
+What is not supported: Cyrillic, Chinese, Japanese, Korean, Hebrew, Arabic, Farsi, and other Indian scripts, such as Gujarati, Punjabi and Odia. An SD card font can add Cyrillic.
 
 ---
 

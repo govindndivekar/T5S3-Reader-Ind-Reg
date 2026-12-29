@@ -25,3 +25,17 @@ providing the corresponding source. The T5S3 build does not link this driver.
 [SCOWL](http://wordlist.sourceforge.net/) (Spell Checker Oriented Word Lists)
 2020.12.07 by `scripts/wordgame/build_word_lists.py`. Its full notice, with
 those of its sources, is in `lib/WordGame/SCOWL-COPYRIGHT.txt`.
+
+## Alar Kannada-English dictionary
+
+The optional Kannada dictionary for the SD card is made by
+`scripts/dictionary/build_alar.py` from [Alar](https://alar.ink), (c) V. Krishna
+(corpus: <https://github.com/alar-dict/data>). It contains information from Alar,
+which is made available here under the
+[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+The dictionary is not part of the firmware. The converted files are a derivative
+database under the same licence. Anyone who passes them on must keep the licence
+and the credit with them, offer the converted dictionary (or this script) free of
+charge, and put no technical lock on it. The full licence text and a list of the
+changes go into the dictionary folder as `LICENSE.txt` and `README.txt`.

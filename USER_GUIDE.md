@@ -311,10 +311,14 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 * **More of the meaning:** Tap the right half of the panel for the next part, the left half for the previous one.
 * **Close:** Tap the page outside the panel, or press **Back**.
 * **Word forms:** *Walked*, *cities* and *mice* find *walk*, *city* and *mouse*. A word hyphenated across two lines is looked up whole, but not one split across two pages.
+* **Kannada endings:** *ಮನೆಯಲ್ಲಿ*, *ಮಾಡಿದನು* and *ನನಗೆ* find *ಮನೆ*, *ಮಾಡು* and *ನಾನು*. This is worked out by rules, so now and then a word opens the wrong entry. Names, spoken spellings and words joined together are often not found.
+* **Source:** The last line of a meaning names the dictionary it is from.
 
 **Installing a dictionary:** The reader uses StarDict dictionaries from the SD card. Give each one its own folder, for example `/dictionaries/wordnet/`, holding its `.idx` file, its `.dict` or `.dict.dz` file, and its `.ifo` and `.syn` files if it has them. Unpack a compressed `.idx.gz` first. The first lookup prepares a new dictionary, which takes a little longer. With several dictionaries installed, they are tried in folder name order and the first that knows the word answers.
 
 `scripts/dictionary/build_wordnet.py` builds an English dictionary from [WordNet 3.0](https://wordnet.princeton.edu/). WordNet covers nouns, verbs, adjectives and adverbs, so small words such as *the*, *with* and *which* are not in it.
+
+`scripts/dictionary/build_alar.py` builds a Kannada-English dictionary from [Alar](https://alar.ink) by V. Krishna. Alar is under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). If you pass the dictionary on, also on an SD card in a reader you sell, keep its `LICENSE.txt` and `README.txt` with it, offer the dictionary itself free of charge, and do not lock it.
 
 ### Word Game
 **Word Game** on the home screen hides an English word of five letters. Find it in six guesses, typed on the on-screen keyboard. It works offline.

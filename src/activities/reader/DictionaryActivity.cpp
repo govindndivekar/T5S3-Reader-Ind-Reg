@@ -38,13 +38,16 @@ void DictionaryActivity::lookUp() {
   }
 
   std::string text;
+  std::string source;
   title = picked.spellings.front();
-  switch (dictionary.lookUp(picked.spellings, text)) {
+  switch (dictionary.lookUp(picked.spellings, text, &source)) {
     case Dictionary::Result::Found: {
       // The first line is the headword.
       const size_t end = text.find('\n');
       title = text.substr(1, end == std::string::npos ? end : end - 1);
       text = end == std::string::npos ? "" : text.substr(end + 1);
+      // Open dictionaries ask to be credited where their text is shown.
+      if (!source.empty()) text += "\n— " + source;
       break;
     }
     case Dictionary::Result::NotFound:

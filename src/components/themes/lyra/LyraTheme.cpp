@@ -21,6 +21,7 @@
 #include "components/icons/hotspot.h"
 #include "components/icons/image24.h"
 #include "components/icons/library.h"
+#include "components/icons/mathgame.h"
 #include "components/icons/recent.h"
 #include "components/icons/settings2.h"
 #include "components/icons/text24.h"
@@ -102,6 +103,8 @@ const uint8_t* iconForName(UIIcon icon, int size) {
         return HotspotIcon;
       case UIIcon::Game:
         return WordGameIcon;
+      case UIIcon::Math:
+        return MathGameIcon;
       default:
         return nullptr;
     }

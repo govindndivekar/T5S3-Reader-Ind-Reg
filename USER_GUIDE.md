@@ -327,6 +327,17 @@ The first letter of the word is given, in the corner of its box. **Hint** at the
 
 The game and the score are saved on the SD card after every guess, in `/.crosspoint/wordgame.txt`. After a game, **Meaning** looks the word up if a dictionary is installed, and **Next word** starts a new one.
 
+### Math Puzzle
+**Math Puzzle** on the home screen shows a square of nine numbers. Every row is a sum from left to right, and every column is a sum from top to bottom. Fill in the numbers that are missing. It works offline.
+
+* **Easy:** Numbers up to 20, three missing.
+* **Medium:** Numbers up to 50, four missing, with adding and subtracting mixed.
+* **Hard:** Numbers up to 99, five missing. About half of these puzzles use multiplication.
+
+Tap an empty box, then the digits. **Check** crosses out the numbers that are not right. **Hint** at the bottom shows a sum that can be worked out now, and the number itself if it is tapped again. Every puzzle can be solved step by step, without guessing.
+
+Each level keeps its own puzzle. The puzzles and the score are saved on the SD card in `/.crosspoint/mathgame.txt`.
+
 ### Supported Languages
 
 The menus are in English. Books can use:

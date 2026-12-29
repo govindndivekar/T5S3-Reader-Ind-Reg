@@ -42,7 +42,7 @@ void recordUserContentText(FontCacheManager* fcm, const int systemFontId, const 
 }  // namespace
 
 int HomeActivity::getMenuItemCount() const {
-  int count = 5;  // File Browser, Recents, File transfer, Word Game, Settings
+  int count = 6;  // File Browser, Recents, File transfer, Word Game, Math Puzzle, Settings
   if (!recentBooks.empty()) {
     count += recentBooks.size();
   }
@@ -306,8 +306,8 @@ void HomeActivity::render(RenderLock&&) {
 
   // Build menu items dynamically
   std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_MENU_RECENT_BOOKS), tr(STR_FILE_TRANSFER),
-                                        tr(STR_WORD_GAME), tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Recent, Transfer, Game, Settings};
+                                        tr(STR_WORD_GAME), tr(STR_MATH_GAME), tr(STR_SETTINGS_TITLE)};
+  std::vector<UIIcon> menuIcons = {Folder, Recent, Transfer, Game, Math, Settings};
 
   if (hasOpdsServers) {
     menuItems.insert(menuItems.begin() + 2, tr(STR_OPDS_BROWSER));
@@ -350,6 +350,7 @@ void HomeActivity::activateSelection(int index) {
   const int opdsLibraryIdx = hasOpdsServers ? idx++ : -1;
   const int fileTransferIdx = idx++;
   const int wordGameIdx = idx++;
+  const int mathGameIdx = idx++;
   const int settingsIdx = idx;
 
   if (index < static_cast<int>(recentBooks.size())) {
@@ -364,6 +365,8 @@ void HomeActivity::activateSelection(int index) {
     onFileTransferOpen();
   } else if (menuSelectedIndex == wordGameIdx) {
     onWordGameOpen();
+  } else if (menuSelectedIndex == mathGameIdx) {
+    onMathGameOpen();
   } else if (menuSelectedIndex == settingsIdx) {
     onSettingsOpen();
   }
@@ -380,3 +383,5 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
 
 void HomeActivity::onWordGameOpen() { activityManager.goToWordGame(); }
+
+void HomeActivity::onMathGameOpen() { activityManager.goToMathGame(); }

@@ -831,6 +831,22 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
   }
 }
 
+int BaseTheme::getFileItemsPerPage(const Rect rect) const {
+  return std::max(1, rect.height / UITheme::getInstance().getMetrics().listRowHeight);
+}
+
+Rect BaseTheme::getFileItemRect(const Rect rect, const int positionOnPage) const {
+  const int rowHeight = UITheme::getInstance().getMetrics().listRowHeight;
+  return Rect{rect.x, rect.y + positionOnPage * rowHeight, rect.width, rowHeight};
+}
+
+void BaseTheme::drawFileItems(const GfxRenderer& renderer, const Rect rect, const int itemCount,
+                              const int selectedIndex, const std::function<std::string(int index)>& name,
+                              const std::function<UIIcon(int index)>& icon,
+                              const std::function<std::string(int index)>& extension) const {
+  drawList(renderer, rect, itemCount, selectedIndex, name, nullptr, icon, extension, false, TextRole::UserContent);
+}
+
 Rect BaseTheme::getButtonMenuItemRect(const Rect rect, const int /*buttonCount*/, const int index) const {
   return Rect{rect.x + BaseMetrics::values.contentSidePadding,
               rect.y + BaseMetrics::values.verticalSpacing +

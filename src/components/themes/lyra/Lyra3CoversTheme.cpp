@@ -10,8 +10,13 @@
 
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
+#include "components/icons/book24.h"
 #include "components/icons/cover.h"
+#include "components/icons/file24.h"
+#include "components/icons/folder24.h"
 #include "components/icons/home64.h"
+#include "components/icons/image24.h"
+#include "components/icons/text24.h"
 #include "fontIds.h"
 
 // Internal constants
@@ -22,6 +27,25 @@ constexpr int menuTileGap = 12;
 constexpr int menuTileMaxHeight = 140;
 constexpr int menuTileIconSize = 64;
 constexpr int menuTileLabelGap = 10;
+constexpr int fileColumns = 2;
+constexpr int fileTileGap = 8;
+constexpr int fileTileMinHeight = 84;
+constexpr int fileIconSize = 24;
+
+const uint8_t* fileTileIcon(const UIIcon icon) {
+  switch (icon) {
+    case UIIcon::Folder:
+      return Folder24Icon;
+    case UIIcon::Book:
+      return Book24Icon;
+    case UIIcon::Text:
+      return Text24Icon;
+    case UIIcon::Image:
+      return Image24Icon;
+    default:
+      return File24Icon;
+  }
+}
 
 const uint8_t* menuTileIcon(const UIIcon icon) {
   switch (icon) {
@@ -187,5 +211,58 @@ void Lyra3CoversTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
         renderer.truncatedText(UI_12_FONT_ID, buttonLabel(i).c_str(), tile.width - 2 * hPaddingInSelection);
     const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, label.c_str());
     renderer.drawText(UI_12_FONT_ID, tile.x + (tile.width - labelWidth) / 2, y, label.c_str(), true);
+  }
+}
+
+int Lyra3CoversTheme::getFileItemsPerPage(const Rect rect) const {
+  return fileColumns * std::max(1, (rect.height + fileTileGap) / (fileTileMinHeight + fileTileGap));
+}
+
+Rect Lyra3CoversTheme::getFileItemRect(const Rect rect, const int positionOnPage) const {
+  const int rows = getFileItemsPerPage(rect) / fileColumns;
+  const int side = Lyra3CoversMetrics::values.contentSidePadding;
+  const int width = (rect.width - 2 * side - (fileColumns - 1) * fileTileGap) / fileColumns;
+  const int height = (rect.height - (rows - 1) * fileTileGap) / rows;
+  return Rect{rect.x + side + (positionOnPage % fileColumns) * (width + fileTileGap),
+              rect.y + (positionOnPage / fileColumns) * (height + fileTileGap), width, height};
+}
+
+void Lyra3CoversTheme::drawFileItems(const GfxRenderer& renderer, const Rect rect, const int itemCount,
+                                     const int selectedIndex, const std::function<std::string(int index)>& name,
+                                     const std::function<UIIcon(int index)>& icon,
+                                     const std::function<std::string(int index)>& /*extension*/) const {
+  const int pageItems = getFileItemsPerPage(rect);
+  const int pageStart = selectedIndex / pageItems * pageItems;
+  const int lineHeight = getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent);
+
+  for (int i = pageStart; i < itemCount && i < pageStart + pageItems; ++i) {
+    const Rect tile = getFileItemRect(rect, i - pageStart);
+    const bool selected = i == selectedIndex;
+    if (selected) {
+      renderer.fillRoundedRect(tile.x, tile.y, tile.width, tile.height, cornerRadius, Color::LightGray);
+    }
+    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height, selected ? 3 : 1, cornerRadius, true);
+    renderer.drawIcon(fileTileIcon(icon(i)), tile.x + 10, tile.y + (tile.height - fileIconSize) / 2, fileIconSize,
+                      fileIconSize);
+
+    const int textX = tile.x + 10 + fileIconSize + 10;
+    const int maxLines = std::clamp((tile.height - 6) / std::max(1, lineHeight), 1, 3);
+    const auto lines = wrappedTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent, name(i).c_str(),
+                                          tile.x + tile.width - hPaddingInSelection - textX, maxLines);
+    int y = tile.y + (tile.height - static_cast<int>(lines.size()) * lineHeight) / 2;
+    for (const auto& line : lines) {
+      drawTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent, textX, y, line.c_str(), true);
+      y += lineHeight;
+    }
+  }
+
+  const int pages = (itemCount + pageItems - 1) / pageItems;
+  if (pages > 1) {
+    const int barX = rect.x + rect.width - Lyra3CoversMetrics::values.scrollBarRightOffset;
+    const int barHeight = std::max(8, rect.height / pages);
+    const int barY = rect.y + (rect.height - barHeight) * (selectedIndex / pageItems) / (pages - 1);
+    renderer.drawLine(barX, rect.y, barX, rect.y + rect.height, true);
+    renderer.fillRect(barX - Lyra3CoversMetrics::values.scrollBarWidth, barY,
+                      Lyra3CoversMetrics::values.scrollBarWidth, barHeight, true);
   }
 }

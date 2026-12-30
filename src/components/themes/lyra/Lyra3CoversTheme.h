@@ -25,5 +25,11 @@ class Lyra3CoversTheme : public LyraTheme {
   void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                       const std::function<std::string(int index)>& buttonLabel,
                       const std::function<UIIcon(int index)>& rowIcon) const override;
+  int getFileItemsPerPage(Rect rect) const override;
+  Rect getFileItemRect(Rect rect, int positionOnPage) const override;
+  void drawFileItems(const GfxRenderer& renderer, Rect rect, int itemCount, int selectedIndex,
+                     const std::function<std::string(int index)>& name,
+                     const std::function<UIIcon(int index)>& icon,
+                     const std::function<std::string(int index)>& extension) const override;
   bool usesButtonMenuGrid() const override { return true; }
 };

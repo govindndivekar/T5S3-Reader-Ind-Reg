@@ -8,6 +8,8 @@
 #include "RecentBooksStore.h"
 #include "util/ButtonNavigator.h"
 
+struct Rect;
+
 class FileBrowserActivity final : public Activity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
@@ -36,6 +38,8 @@ class FileBrowserActivity final : public Activity {
   std::string basepath = "/";
   std::vector<std::string> files;
   std::string lastVisibleTextPrewarmKey;
+
+  Rect getContentRect() const;
 
   // Data loading
   void loadFiles();

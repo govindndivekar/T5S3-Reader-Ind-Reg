@@ -144,6 +144,13 @@ class BaseTheme {
                         const std::function<UIIcon(int index)>& rowIcon = nullptr,
                         const std::function<std::string(int index)>& rowValue = nullptr,
                         bool highlightValue = false, TextRole textRole = TextRole::System) const;
+  // Files and folders in Browse Files. The page size and the rectangles are shared by drawing and touch.
+  virtual int getFileItemsPerPage(Rect rect) const;
+  virtual Rect getFileItemRect(Rect rect, int positionOnPage) const;
+  virtual void drawFileItems(const GfxRenderer& renderer, Rect rect, int itemCount, int selectedIndex,
+                             const std::function<std::string(int index)>& name,
+                             const std::function<UIIcon(int index)>& icon,
+                             const std::function<std::string(int index)>& extension) const;
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title,
                           const char* subtitle = nullptr, TextRole titleRole = TextRole::System,
                           TextRole subtitleRole = TextRole::System, const char* leadingLabel = nullptr) const;

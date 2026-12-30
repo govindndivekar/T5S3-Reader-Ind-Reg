@@ -23,6 +23,7 @@
 #include "components/icons/library.h"
 #include "components/icons/mathgame.h"
 #include "components/icons/recent.h"
+#include "components/icons/savedwords.h"
 #include "components/icons/settings2.h"
 #include "components/icons/text24.h"
 #include "components/icons/transfer.h"
@@ -105,6 +106,8 @@ const uint8_t* iconForName(UIIcon icon, int size) {
         return WordGameIcon;
       case UIIcon::Math:
         return MathGameIcon;
+      case UIIcon::Cards:
+        return SavedWordsIcon;
       default:
         return nullptr;
     }

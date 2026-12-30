@@ -310,6 +310,7 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 
 * **More of the meaning:** Tap the right half of the panel for the next part, the left half for the previous one.
 * **Close:** Tap the page outside the panel, or press **Back**.
+* **Save:** Tap **Save** next to the word to keep it for revision in [Saved Words](#saved-words). Tap **Saved** to take it out again.
 * **Word forms:** *Walked*, *cities* and *mice* find *walk*, *city* and *mouse*. A word hyphenated across two lines is looked up whole, but not one split across two pages.
 * **Kannada endings:** *ಮನೆಯಲ್ಲಿ*, *ಮಾಡಿದನು* and *ನನಗೆ* find *ಮನೆ*, *ಮಾಡು* and *ನಾನು*. This is worked out by rules, so now and then a word opens the wrong entry. Names, spoken spellings and words joined together are often not found.
 * **Source:** The last line of a meaning names the dictionary it is from.
@@ -319,6 +320,16 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 `scripts/dictionary/build_wordnet.py` builds an English dictionary from [WordNet 3.0](https://wordnet.princeton.edu/). WordNet covers nouns, verbs, adjectives and adverbs, so small words such as *the*, *with* and *which* are not in it.
 
 `scripts/dictionary/build_alar.py` builds a Kannada-English dictionary from [Alar](https://alar.ink) by V. Krishna. Alar is under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). If you pass the dictionary on, also on an SD card in a reader you sell, keep its `LICENSE.txt` and `README.txt` with it, offer the dictionary itself free of charge, and do not lock it.
+
+### Saved Words
+**Saved Words** on the home screen helps you remember the words you saved from the dictionary. It shows one word at a time. Try to recall the meaning, tap **Show meaning**, and then tap **I knew it** or **Forgot**.
+
+* **I knew it:** The word comes back after 1 day, then after 3, 7, 14, 30 and 60 days, as long as you keep knowing it.
+* **Forgot:** The word comes back once more before the end, and starts again from 1 day.
+* **Revise all words:** Goes through every word, also those that are not due yet. Knowing a word early does not change when it comes back.
+* **Remove:** Takes the word out of the list.
+
+The days need the clock, which is set whenever the reader is on WiFi. Without it, every word is shown each time, the ones you know least first. The meanings come from the dictionaries on the SD card, so keep those installed. The words are saved in `/.crosspoint/savedwords.txt`.
 
 ### Word Game
 **Word Game** on the home screen hides an English word of five letters. Find it in six guesses, typed on the on-screen keyboard. It works offline.

@@ -27,6 +27,7 @@ class HomeActivity final : public Activity {
   void onSettingsOpen();
   void onFileTransferOpen();
   void onOpdsBrowserOpen();
+  void onSavedWordsOpen();
   void onWordGameOpen();
   void onMathGameOpen();
   void activateSelection(int index);

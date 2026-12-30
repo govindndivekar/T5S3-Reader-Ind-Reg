@@ -13,6 +13,7 @@
 #include "home/HomeActivity.h"
 #include "home/MathGameActivity.h"
 #include "home/RecentBooksActivity.h"
+#include "home/SavedWordsActivity.h"
 #include "home/WordGameActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "reader/ReaderActivity.h"
@@ -280,6 +281,10 @@ void ActivityManager::goToBrowser() {
   } else {
     replaceActivity(std::make_unique<OpdsServerListActivity>(renderer, mappedInput, true));
   }
+}
+
+void ActivityManager::goToSavedWords() {
+  replaceActivity(std::make_unique<SavedWordsActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
 
 void ActivityManager::goToWordGame() {

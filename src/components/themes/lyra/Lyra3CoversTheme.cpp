@@ -61,6 +61,8 @@ const uint8_t* menuTileIcon(const UIIcon icon) {
       return WordGame64Icon;
     case UIIcon::Math:
       return MathGame64Icon;
+    case UIIcon::Cards:
+      return SavedWords64Icon;
     case UIIcon::Settings:
       return Settings264Icon;
     default:

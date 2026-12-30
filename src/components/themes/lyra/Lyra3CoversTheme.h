@@ -9,7 +9,8 @@ class GfxRenderer;
 namespace Lyra3CoversMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  v.homeCoverTileHeight = 334;
+  v.homeCoverTileHeight = 293;  // Cover and two title lines
+  v.homeMenuTopOffset = 10;
   v.homeRecentBooksCount = 3;
   return v;
 }();

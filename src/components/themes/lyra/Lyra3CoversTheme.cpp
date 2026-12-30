@@ -19,6 +19,7 @@ namespace {
 constexpr int hPaddingInSelection = 8;
 constexpr int cornerRadius = 6;
 constexpr int menuTileGap = 12;
+constexpr int menuTileMaxHeight = 140;
 constexpr int menuTileIconSize = 64;
 constexpr int menuTileLabelGap = 10;
 
@@ -117,7 +118,7 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
       // Keep the title and its selection box above the menu tiles, whatever the height of the title font
       const int titleLineHeight = getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent);
       const int titleSpace = rect.height - Lyra3CoversMetrics::values.homeCoverHeight - 2 * hPaddingInSelection - 5;
-      const int maxTitleLines = std::clamp(titleSpace / std::max(1, titleLineHeight), 1, 3);
+      const int maxTitleLines = std::clamp(titleSpace / std::max(1, titleLineHeight), 1, 2);
       auto titleLines = wrappedTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent,
                                            recentBooks[i].title.c_str(), maxLineWidth, maxTitleLines);
 
@@ -155,7 +156,7 @@ Rect Lyra3CoversTheme::getButtonMenuItemRect(const Rect rect, const int buttonCo
   const int rows = std::max(1, (buttonCount + columns - 1) / columns);
   const int side = Lyra3CoversMetrics::values.contentSidePadding;
   const int width = (rect.width - 2 * side - (columns - 1) * menuTileGap) / columns;
-  const int height = (rect.height - (rows - 1) * menuTileGap) / rows;
+  const int height = std::min(menuTileMaxHeight, (rect.height - (rows - 1) * menuTileGap) / rows);
   // With an odd count (OPDS browser enabled) the last tile fills its whole row.
   const bool fullRow = index == buttonCount - 1 && index % columns == 0;
   return Rect{rect.x + side + (index % columns) * (width + menuTileGap),

@@ -363,6 +363,8 @@ Accessible by pressing **Confirm** while inside a book.
 2.  Press **Confirm** to jump to that chapter.
 3.  *Alternatively, press **Back** to cancel and return to your current page.*
 
+On a touch screen, tap a chapter to jump to it. When the chapters do not fit on one page, tap **Next Page** or **Previous Page** below the list, or swipe up or down, to see the others.
+
 ---
 
 ## 6. Current Limitations & Roadmap

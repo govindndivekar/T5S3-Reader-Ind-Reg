@@ -10,6 +10,7 @@
 #include <I18n.h>
 #include <Utf8.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -227,28 +228,35 @@ void HomeActivity::loop() {
   }
 }
 
-bool HomeActivity::onTouchTap(int16_t, int16_t y) {
+Rect HomeActivity::getMenuRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
+  const int y = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  return Rect{0, y, renderer.getScreenWidth(),
+              renderer.getScreenHeight() - y - metrics.verticalSpacing - metrics.buttonHintsHeight};
+}
+
+bool HomeActivity::onTouchTap(int16_t x, int16_t y) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
 
   if (!metrics.homeContinueReadingInMenu && !recentBooks.empty() && y >= metrics.homeTopPadding &&
       y < metrics.homeTopPadding + metrics.homeCoverTileHeight) {
-    selectorIndex = 0;
-    onSelectBook(recentBooks[0].path);
+    // Covers share the width equally, so open the book whose cover was tapped.
+    const int slots = std::max(1, metrics.homeRecentBooksCount);
+    const int coversWidth = renderer.getScreenWidth() - 2 * metrics.contentSidePadding;
+    const int slot = std::clamp((x - metrics.contentSidePadding) * slots / coversWidth, 0, slots - 1);
+    if (slot >= static_cast<int>(recentBooks.size())) return false;
+    selectorIndex = slot;
+    onSelectBook(recentBooks[slot].path);
     return true;
   }
 
-  const Rect menuRect{0, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, pageWidth,
-                      pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
-                                    metrics.homeMenuTopOffset + metrics.buttonHintsHeight)};
-  const int menuCount = getMenuItemCount() - (metrics.homeContinueReadingInMenu ? 0 : recentBooks.size());
-  if (menuCount <= 0) return false;
+  const Rect menuRect = getMenuRect();
+  const int menuCount =
+      getMenuItemCount() - (metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size()));
 
   for (int i = 0; i < menuCount; ++i) {
-    const int rowY =
-        metrics.verticalSpacing + menuRect.y + static_cast<int>(i) * (metrics.menuRowHeight + metrics.menuSpacing);
-    if (y >= rowY && y < rowY + metrics.menuRowHeight) {
+    const Rect item = GUI.getButtonMenuItemRect(menuRect, menuCount, i);
+    if (x >= item.x && x < item.x + item.width && y >= item.y && y < item.y + item.height) {
       selectorIndex = metrics.homeContinueReadingInMenu ? i : static_cast<int>(recentBooks.size()) + i;
       activateSelection(selectorIndex);
       return true;
@@ -261,7 +269,6 @@ bool HomeActivity::onTouchTap(int16_t, int16_t y) {
 void HomeActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
   bool bufferRestored = coverBufferStored && restoreCoverBuffer();
@@ -321,16 +328,14 @@ void HomeActivity::render(RenderLock&&) {
   }
 
   GUI.drawButtonMenu(
-      renderer,
-      Rect{0, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, pageWidth,
-           pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
-                         metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
-      static_cast<int>(menuItems.size()),
+      renderer, getMenuRect(), static_cast<int>(menuItems.size()),
       metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
       [&menuItems](int index) { return std::string(menuItems[index]); },
       [&menuIcons](int index) { return menuIcons[index]; });
 
-  const auto labels = mappedInput.mapLabels("", tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  const bool grid = GUI.usesButtonMenuGrid();
+  const auto labels = mappedInput.mapLabels("", tr(STR_SELECT), grid ? tr(STR_DIR_LEFT) : tr(STR_DIR_UP),
+                                            grid ? tr(STR_DIR_RIGHT) : tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer();

@@ -202,10 +202,7 @@ void FileBrowserActivity::loop() {
     return;
   }
 
-  const int pathReserved =
-      BaseTheme::getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent) +
-      UITheme::getInstance().getMetrics().verticalSpacing;
-  const int pageItems = UITheme::getNumberOfItemsPerPage(renderer, true, false, true, false, pathReserved);
+  const int pageItems = GUI.getFileItemsPerPage(getContentRect());
 
   if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
     confirmPressedAt = millis();
@@ -284,37 +281,30 @@ void FileBrowserActivity::loop() {
   });
 }
 
-bool FileBrowserActivity::onTouchTap(int16_t, int16_t y) {
-  if (files.empty()) return false;
-
-  const auto pageHeight = renderer.getScreenHeight();
+Rect FileBrowserActivity::getContentRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const int pathLineHeight = BaseTheme::getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent);
-  const int pathReserved = pathLineHeight + metrics.verticalSpacing;
-  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
-  const int contentHeight =
-      pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing - pathReserved;
-  const int rowHeight = metrics.listRowHeight;
-  if (rowHeight <= 0 || y < contentTop || y >= contentTop + contentHeight) {
-    return false;
-  }
+  const int pathReserved =
+      BaseTheme::getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent) + metrics.verticalSpacing;
+  const int top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  return Rect{0, top, renderer.getScreenWidth(),
+              renderer.getScreenHeight() - top - metrics.buttonHintsHeight - metrics.verticalSpacing - pathReserved};
+}
 
-  const int pageItems = std::max(1, contentHeight / rowHeight);
-  const int row = (y - contentTop) / rowHeight;
-  if (row < 0 || row >= pageItems) {
-    return false;
-  }
+bool FileBrowserActivity::onTouchTap(int16_t x, int16_t y) {
+  const Rect content = getContentRect();
+  const int pageItems = GUI.getFileItemsPerPage(content);
+  const size_t pageStartIndex = selectorIndex / pageItems * pageItems;
 
-  const size_t pageStartIndex = (selectorIndex / pageItems) * pageItems;
-  const size_t touchedIndex = pageStartIndex + static_cast<size_t>(row);
-  if (touchedIndex >= files.size()) {
-    return false;
+  for (int i = 0; i < pageItems && pageStartIndex + i < files.size(); ++i) {
+    const Rect item = GUI.getFileItemRect(content, i);
+    if (x >= item.x && x < item.x + item.width && y >= item.y && y < item.y + item.height) {
+      selectorIndex = pageStartIndex + i;
+      confirmPressStarted = false;
+      openSelectedEntry();
+      return true;
+    }
   }
-
-  selectorIndex = touchedIndex;
-  confirmPressStarted = false;
-  openSelectedEntry();
-  return true;
+  return false;
 }
 
 bool FileBrowserActivity::onTouchSwipe(int16_t, int16_t startY, int16_t, int16_t endY) {
@@ -324,10 +314,7 @@ bool FileBrowserActivity::onTouchSwipe(int16_t, int16_t startY, int16_t, int16_t
     return false;
   }
 
-  const int pathReserved =
-      BaseTheme::getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent) +
-      UITheme::getInstance().getMetrics().verticalSpacing;
-  const int pageItems = UITheme::getNumberOfItemsPerPage(renderer, true, false, true, false, pathReserved);
+  const int pageItems = GUI.getFileItemsPerPage(getContentRect());
   const int listSize = static_cast<int>(files.size());
   selectorIndex = verticalDistance < 0
                       ? ButtonNavigator::nextPageIndex(static_cast<int>(selectorIndex), listSize, pageItems)
@@ -373,11 +360,8 @@ void FileBrowserActivity::render(RenderLock&&) {
                  folderTitleRole);
 
   const int pathLineHeight = BaseTheme::getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent);
-  const int pathReserved = pathLineHeight + metrics.verticalSpacing;
-  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
-  const int contentHeight =
-      pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing - pathReserved;
-  const int pageItems = std::max(1, contentHeight / std::max(1, metrics.listRowHeight));
+  const Rect content = getContentRect();
+  const int pageItems = GUI.getFileItemsPerPage(content);
 
   std::string visibleTextKey;
   if (folderTitleRole == TextRole::UserContent) {
@@ -418,13 +402,12 @@ void FileBrowserActivity::render(RenderLock&&) {
 
   if (files.empty()) {
     const char* emptyMsg = (mode == Mode::PickFirmware) ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND);
-    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, contentTop + 20, emptyMsg);
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, content.y + 20, emptyMsg);
   } else {
-    GUI.drawList(
-        renderer, Rect{0, contentTop, pageWidth, contentHeight}, files.size(), selectorIndex,
-        [this](int index) { return getFileName(files[index]); }, nullptr,
+    GUI.drawFileItems(
+        renderer, content, files.size(), selectorIndex, [this](int index) { return getFileName(files[index]); },
         [this](int index) { return UITheme::getFileIcon(files[index]); },
-        [this](int index) { return getFileExtension(files[index]); }, false, TextRole::UserContent);
+        [this](int index) { return getFileExtension(files[index]); });
   }
 
   // Full path display
@@ -462,8 +445,9 @@ void FileBrowserActivity::render(RenderLock&&) {
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
   const bool selectingFirmwareFile = mode == Mode::PickFirmware && !files.empty() && files[selectorIndex].back() != '/';
   const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
-  const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),
-                                            files.empty() ? "" : tr(STR_DIR_DOWN));
+  const auto labels = mappedInput.mapLabels(
+      backLabel, confirmLabel, files.empty() ? "" : (GUI.usesButtonMenuGrid() ? tr(STR_DIR_LEFT) : tr(STR_DIR_UP)),
+      files.empty() ? "" : (GUI.usesButtonMenuGrid() ? tr(STR_DIR_RIGHT) : tr(STR_DIR_DOWN)));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(HalDisplay::BALANCED_REFRESH);

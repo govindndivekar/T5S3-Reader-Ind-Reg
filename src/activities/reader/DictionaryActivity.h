@@ -1,11 +1,13 @@
 #pragma once
 
-#include <string>
+#include <SavedWords.h>
+
 #include <utility>
-#include <vector>
 
 #include "../Activity.h"
+#include "components/UITheme.h"
 #include "util/PageWordPicker.h"
+#include "util/WordMeaning.h"
 
 // Shows the meaning of a word in a panel over the reading page, on the half of the screen away from the word.
 // The panel is drawn on top of the page that is still in the frame buffer.
@@ -24,10 +26,6 @@ class DictionaryActivity final : public Activity {
   bool supportsGlobalMenu() const override { return false; }
 
  private:
-  struct Line {
-    std::string text;
-    bool heading;
-  };
   struct Panel {
     int top;
     int height;
@@ -37,14 +35,16 @@ class DictionaryActivity final : public Activity {
   };
 
   void lookUp();
-  void wrapText(const std::string& text);
+  void toggleSaved();
   Panel getPanel() const;
+  Rect getSaveButton(const Panel& panel) const;
   int getPageCount() const;
   void turnPage(int step);
 
   const PickedWord picked;
-  std::string title;
-  std::vector<Line> lines;
+  WordMeaning meaning;
+  SavedWords savedWords;
+  bool canSave = false;  // the word has a meaning, and the saved words could be read
   int page = 0;
   bool ready = false;
   bool firstRender = true;

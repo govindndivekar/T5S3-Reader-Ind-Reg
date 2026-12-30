@@ -4,7 +4,6 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
-#include <Utf8.h>
 
 #include <algorithm>
 
@@ -13,6 +12,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/Dictionary.h"
+#include "util/SavedWordsFile.h"
 
 namespace {
 constexpr int TITLE_FONT = NOTOSANS_16_FONT_ID;
@@ -21,6 +21,8 @@ constexpr int PADDING = 20;
 constexpr int BORDER = 3;
 constexpr int FOOTER_HEIGHT = 44;
 constexpr int ARROW_SIZE = 12;
+constexpr int SAVE_BUTTON_HEIGHT = 48;
+constexpr int SAVE_BUTTON_RADIUS = 6;
 
 int panelTextWidth(const GfxRenderer& renderer) { return renderer.getScreenWidth() - 2 * PADDING; }
 }  // namespace
@@ -37,68 +39,9 @@ void DictionaryActivity::lookUp() {
     if (stored) renderer.restoreBwBuffer();
   }
 
-  std::string text;
-  std::string source;
-  title = picked.spellings.front();
-  switch (dictionary.lookUp(picked.spellings, text, &source)) {
-    case Dictionary::Result::Found: {
-      // The first line is the headword.
-      const size_t end = text.find('\n');
-      title = text.substr(1, end == std::string::npos ? end : end - 1);
-      text = end == std::string::npos ? "" : text.substr(end + 1);
-      // Open dictionaries ask to be credited where their text is shown.
-      if (!source.empty()) text += "\n— " + source;
-      break;
-    }
-    case Dictionary::Result::NotFound:
-      text = tr(STR_DICTIONARY_NOT_FOUND);
-      break;
-    case Dictionary::Result::NoDictionary:
-      text = tr(STR_DICTIONARY_MISSING);
-      break;
-    case Dictionary::Result::ReadError:
-      text = tr(STR_DICTIONARY_READ_ERROR);
-      break;
-  }
-  wrapText(text);
+  meaning = WordMeaning::lookUp(dictionary, picked.spellings, renderer, TEXT_FONT, panelTextWidth(renderer));
+  canSave = meaning.found && SavedWordsFile::load(savedWords);
   LOG_INF("DICT", "Looked up '%s' in %lu ms", picked.spellings.front().c_str(), millis() - start);
-}
-
-void DictionaryActivity::wrapText(const std::string& text) {
-  const int width = panelTextWidth(renderer);
-  lines.clear();
-  for (size_t start = 0; start < text.size();) {
-    const size_t end = std::min(text.find('\n', start), text.size());
-    const bool heading = text[start] == StarDict::HEADING;
-    const auto style = heading ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    const auto fits = [&](const std::string& line) {
-      return renderer.getTextWidth(TEXT_FONT, line.c_str(), style) <= width;
-    };
-
-    std::string line;
-    for (size_t at = heading ? start + 1 : start; at < end;) {
-      const size_t wordEnd = std::min(text.find(' ', at), end);
-      std::string next = text.substr(at, wordEnd - at);
-      at = wordEnd + 1;
-      const std::string longer = line.empty() ? next : line + " " + next;
-      if (fits(longer)) {
-        line = longer;
-        continue;
-      }
-      if (!line.empty()) lines.push_back({std::move(line), heading});
-      // A word wider than the panel is cut wherever it has to be.
-      while (!fits(next)) {
-        std::string head = next;
-        while (head.size() > 1 && !fits(head)) utf8RemoveLastChar(head);
-        if (head.empty()) break;
-        next.erase(0, head.size());
-        lines.push_back({std::move(head), heading});
-      }
-      line = std::move(next);
-    }
-    if (!line.empty()) lines.push_back({std::move(line), heading});
-    start = end + 1;
-  }
 }
 
 DictionaryActivity::Panel DictionaryActivity::getPanel() const {
@@ -119,7 +62,7 @@ DictionaryActivity::Panel DictionaryActivity::getPanel() const {
   const int tallest = std::min(available - lineHeight / 2, screenHeight * 11 / 20);
   const int fixedHeight = BORDER + PADDING / 2 + titleHeight + FOOTER_HEIGHT;
   panel.linesPerPage = std::max(1, (tallest - fixedHeight) / lineHeight);
-  panel.linesPerPage = std::min(panel.linesPerPage, std::max(1, static_cast<int>(lines.size())));
+  panel.linesPerPage = std::min(panel.linesPerPage, std::max(1, static_cast<int>(meaning.lines.size())));
   panel.height = fixedHeight + panel.linesPerPage * lineHeight;
   panel.top = wordInTopHalf ? screenHeight - panel.height : 0;
   panel.linesTop = panel.top + (wordInTopHalf ? BORDER : 0) + PADDING / 2 + titleHeight;
@@ -127,9 +70,31 @@ DictionaryActivity::Panel DictionaryActivity::getPanel() const {
   return panel;
 }
 
+Rect DictionaryActivity::getSaveButton(const Panel& panel) const {
+  const int width = std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_SAVED_WORDS_SAVE), EpdFontFamily::BOLD),
+                             renderer.getTextWidth(UI_12_FONT_ID, tr(STR_SAVED_WORDS_SAVED), EpdFontFamily::BOLD)) +
+                    2 * PADDING;
+  const int top = panel.linesTop - renderer.getLineHeight(TITLE_FONT) - PADDING;
+  return Rect(renderer.getScreenWidth() - PADDING - width, top, width, SAVE_BUTTON_HEIGHT);
+}
+
+void DictionaryActivity::toggleSaved() {
+  {
+    RenderLock lock(*this);
+    const bool wasSaved = savedWords.contains(meaning.headword);
+    const auto toggle = [&](const bool save) {
+      return save ? savedWords.add(meaning.headword) : savedWords.remove(meaning.headword);
+    };
+    // The button always shows what is on the SD card.
+    if (!toggle(!wasSaved)) return;
+    if (!SavedWordsFile::save(savedWords)) toggle(wasSaved);
+  }
+  requestUpdate();
+}
+
 int DictionaryActivity::getPageCount() const {
   const int perPage = getPanel().linesPerPage;
-  return std::max(1, (static_cast<int>(lines.size()) + perPage - 1) / perPage);
+  return std::max(1, (static_cast<int>(meaning.lines.size()) + perPage - 1) / perPage);
 }
 
 void DictionaryActivity::turnPage(const int step) {
@@ -173,6 +138,8 @@ bool DictionaryActivity::onTouchTap(const int16_t x, const int16_t y) {
   const Panel panel = getPanel();
   if (y < panel.top || y >= panel.top + panel.height) {
     finish();
+  } else if (canSave && y < panel.linesTop && x >= getSaveButton(panel).x - PADDING) {
+    toggleSaved();
   } else {
     turnPage(x < renderer.getScreenWidth() / 2 ? -1 : 1);
   }
@@ -192,16 +159,19 @@ void DictionaryActivity::render(RenderLock&&) {
   const int lineHeight = renderer.getLineHeight(TEXT_FONT);
   const bool atBottom = panel.top > 0;
 
+  const Rect saveButton = getSaveButton(panel);
+  const int titleWidth = canSave ? saveButton.x - 2 * PADDING : panelTextWidth(renderer);
+
   const auto drawTexts = [&] {
     const std::string shownTitle =
-        renderer.truncatedText(TITLE_FONT, title.c_str(), panelTextWidth(renderer), EpdFontFamily::BOLD);
+        renderer.truncatedText(TITLE_FONT, meaning.headword.c_str(), titleWidth, EpdFontFamily::BOLD);
     renderer.drawText(TITLE_FONT, PADDING, panel.top + (atBottom ? BORDER : 0) + PADDING / 2, shownTitle.c_str(), true,
                       EpdFontFamily::BOLD);
     const int first = page * panel.linesPerPage;
-    const int last = std::min(first + panel.linesPerPage, static_cast<int>(lines.size()));
+    const int last = std::min(first + panel.linesPerPage, static_cast<int>(meaning.lines.size()));
     for (int i = first; i < last; ++i) {
-      renderer.drawText(TEXT_FONT, PADDING, panel.linesTop + (i - first) * lineHeight, lines[i].text.c_str(), true,
-                        lines[i].heading ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+      renderer.drawText(TEXT_FONT, PADDING, panel.linesTop + (i - first) * lineHeight, meaning.lines[i].text.c_str(),
+                        true, meaning.lines[i].getStyle());
     }
   };
 
@@ -216,6 +186,22 @@ void DictionaryActivity::render(RenderLock&&) {
   drawTexts();
   scope.endScanAndPrewarm();
   drawTexts();
+
+  if (canSave) {
+    const bool saved = savedWords.contains(meaning.headword);
+    const char* label = saved ? tr(STR_SAVED_WORDS_SAVED) : tr(STR_SAVED_WORDS_SAVE);
+    if (saved) {
+      renderer.fillRoundedRect(saveButton.x, saveButton.y, saveButton.width, saveButton.height, SAVE_BUTTON_RADIUS,
+                               Color::Black);
+    } else {
+      renderer.drawRoundedRect(saveButton.x, saveButton.y, saveButton.width, saveButton.height, 2, SAVE_BUTTON_RADIUS,
+                               true);
+    }
+    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, saveButton.x + (saveButton.width - labelWidth) / 2,
+                      saveButton.y + (saveButton.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, label, !saved,
+                      EpdFontFamily::BOLD);
+  }
 
   const int middleY = panel.footerTop + FOOTER_HEIGHT / 2;
   std::string footer = tr(STR_DICTIONARY_CLOSE_HINT);

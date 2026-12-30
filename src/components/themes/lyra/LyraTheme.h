@@ -67,6 +67,7 @@ class LyraTheme : public BaseTheme {
                        const char* btn4) const override;
   std::array<Rect, 4> getButtonHintTouchBounds(const GfxRenderer& renderer) const override;
   void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const override;
+  Rect getButtonMenuItemRect(Rect rect, int buttonCount, int index) const override;
   void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                       const std::function<std::string(int index)>& buttonLabel,
                       const std::function<UIIcon(int index)>& rowIcon) const override;

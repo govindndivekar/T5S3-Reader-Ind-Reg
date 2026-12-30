@@ -3,6 +3,7 @@
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -10,12 +11,37 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "components/icons/cover.h"
+#include "components/icons/home64.h"
 #include "fontIds.h"
 
 // Internal constants
 namespace {
 constexpr int hPaddingInSelection = 8;
 constexpr int cornerRadius = 6;
+constexpr int menuTileGap = 12;
+constexpr int menuTileIconSize = 64;
+constexpr int menuTileLabelGap = 10;
+
+const uint8_t* menuTileIcon(const UIIcon icon) {
+  switch (icon) {
+    case UIIcon::Folder:
+      return Folder64Icon;
+    case UIIcon::Recent:
+      return Recent64Icon;
+    case UIIcon::Library:
+      return Library64Icon;
+    case UIIcon::Transfer:
+      return Transfer64Icon;
+    case UIIcon::Game:
+      return WordGame64Icon;
+    case UIIcon::Math:
+      return MathGame64Icon;
+    case UIIcon::Settings:
+      return Settings264Icon;
+    default:
+      return nullptr;
+  }
+}
 }  // namespace
 
 void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
@@ -88,10 +114,13 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 
       const int maxLineWidth = tileWidth - 2 * hPaddingInSelection;
 
-      auto titleLines = wrappedTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent,
-                                           recentBooks[i].title.c_str(), maxLineWidth, 3);
-
+      // Keep the title and its selection box above the menu tiles, whatever the height of the title font
       const int titleLineHeight = getLineHeightForRole(renderer, SMALL_FONT_ID, TextRole::UserContent);
+      const int titleSpace = rect.height - Lyra3CoversMetrics::values.homeCoverHeight - 2 * hPaddingInSelection - 5;
+      const int maxTitleLines = std::clamp(titleSpace / std::max(1, titleLineHeight), 1, 3);
+      auto titleLines = wrappedTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent,
+                                           recentBooks[i].title.c_str(), maxLineWidth, maxTitleLines);
+
       const int dynamicBlockHeight = static_cast<int>(titleLines.size()) * titleLineHeight;
       // Add a little padding below the text inside the selection box just like the top padding (5 + hPaddingSelection)
       const int dynamicTitleBoxHeight = dynamicBlockHeight + hPaddingInSelection + 5;
@@ -118,5 +147,44 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     }
   } else {
     drawEmptyRecents(renderer, rect);
+  }
+}
+
+Rect Lyra3CoversTheme::getButtonMenuItemRect(const Rect rect, const int buttonCount, const int index) const {
+  constexpr int columns = 2;
+  const int rows = std::max(1, (buttonCount + columns - 1) / columns);
+  const int side = Lyra3CoversMetrics::values.contentSidePadding;
+  const int width = (rect.width - 2 * side - (columns - 1) * menuTileGap) / columns;
+  const int height = (rect.height - (rows - 1) * menuTileGap) / rows;
+  // With an odd count (OPDS browser enabled) the last tile fills its whole row.
+  const bool fullRow = index == buttonCount - 1 && index % columns == 0;
+  return Rect{rect.x + side + (index % columns) * (width + menuTileGap),
+              rect.y + (index / columns) * (height + menuTileGap), fullRow ? rect.width - 2 * side : width, height};
+}
+
+void Lyra3CoversTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
+                                      const std::function<std::string(int index)>& buttonLabel,
+                                      const std::function<UIIcon(int index)>& rowIcon) const {
+  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  for (int i = 0; i < buttonCount; ++i) {
+    const Rect tile = getButtonMenuItemRect(rect, buttonCount, i);
+    const bool selected = selectedIndex == i;
+    if (selected) {
+      renderer.fillRoundedRect(tile.x, tile.y, tile.width, tile.height, cornerRadius, Color::LightGray);
+    }
+    renderer.drawRoundedRect(tile.x, tile.y, tile.width, tile.height, selected ? 3 : 1, cornerRadius, true);
+
+    const uint8_t* icon = rowIcon != nullptr ? menuTileIcon(rowIcon(i)) : nullptr;
+    const int iconHeight = icon != nullptr ? menuTileIconSize + menuTileLabelGap : 0;
+    int y = tile.y + (tile.height - iconHeight - lineHeight) / 2;
+    if (icon != nullptr) {
+      renderer.drawIcon(icon, tile.x + (tile.width - menuTileIconSize) / 2, y, menuTileIconSize, menuTileIconSize);
+      y += iconHeight;
+    }
+
+    const std::string label =
+        renderer.truncatedText(UI_12_FONT_ID, buttonLabel(i).c_str(), tile.width - 2 * hPaddingInSelection);
+    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, label.c_str());
+    renderer.drawText(UI_12_FONT_ID, tile.x + (tile.width - labelWidth) / 2, y, label.c_str(), true);
   }
 }

@@ -560,14 +560,17 @@ void LyraTheme::drawEmptyRecents(const GfxRenderer& renderer, const Rect rect) c
   renderer.drawText(UI_10_FONT_ID, rect.x + padding, rect.y + rect.height / 2 + 2, tr(STR_START_READING), true);
 }
 
+Rect LyraTheme::getButtonMenuItemRect(const Rect rect, const int /*buttonCount*/, const int index) const {
+  return Rect{rect.x + LyraMetrics::values.contentSidePadding,
+              rect.y + index * (LyraMetrics::values.menuRowHeight + LyraMetrics::values.menuSpacing),
+              rect.width - LyraMetrics::values.contentSidePadding * 2, LyraMetrics::values.menuRowHeight};
+}
+
 void LyraTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                                const std::function<std::string(int index)>& buttonLabel,
                                const std::function<UIIcon(int index)>& rowIcon) const {
   for (int i = 0; i < buttonCount; ++i) {
-    int tileWidth = rect.width - LyraMetrics::values.contentSidePadding * 2;
-    Rect tileRect = Rect{rect.x + LyraMetrics::values.contentSidePadding,
-                         rect.y + i * (LyraMetrics::values.menuRowHeight + LyraMetrics::values.menuSpacing), tileWidth,
-                         LyraMetrics::values.menuRowHeight};
+    const Rect tileRect = getButtonMenuItemRect(rect, buttonCount, i);
 
     const bool selected = selectedIndex == i;
 

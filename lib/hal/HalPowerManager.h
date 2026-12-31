@@ -16,6 +16,8 @@ extern HalPowerManager powerManager;  // Singleton
 class HalPowerManager {
   int normalFreq = 0;  // MHz
   bool isLowPower = false;
+  bool lookingForUsb = false;  // idle() is awake to let a computer connect
+  unsigned long usbLookChangedMs = 0;
 
   mutable int _batteryCachedPercent = 0;         // Last read battery percentage (0-100)
   mutable unsigned long _batteryLastPollMs = 0;  // Timestamp of last battery read in milliseconds
@@ -28,15 +30,18 @@ class HalPowerManager {
   static constexpr int LOW_POWER_FREQ = 10;                    // MHz
   static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms
   static constexpr unsigned long BATTERY_POLL_MS = 1500;       // ms
+  static constexpr int USB_LOOK_FREQ = 80;                     // MHz, the lowest at which USB works
+  static constexpr unsigned long USB_LOOK_MS = 600;            // ms, a computer needs up to about 450
+  static constexpr unsigned long USB_LOOK_INTERVAL_MS = 10000;  // ms
 
   void begin();
 
   // Control CPU frequency for power saving
   void setPowerSaving(bool enabled);
 
-  // Waits for `ms` between two checks for input. On the EPD47 board in low-power mode, the whole chip sleeps meanwhile and
-  // a press of the power button ends the wait. All tasks stop, so the caller must hold the RenderLock.
-  void idle(uint32_t ms) const;
+  // Waits for `ms` between two checks for input. On the EPD47 board in low-power mode, the whole chip sleeps
+  // meanwhile. All tasks stop, so the caller must hold the RenderLock.
+  void idle(uint32_t ms);
 
   // Setup wake up GPIO and enter deep sleep
   // Should be called inside main loop() to handle the currentLockMode

@@ -2,6 +2,7 @@
 
 #include <HalPowerManager.h>
 
+#include "BuildMode.h"
 #include "CrossPointSettings.h"
 #include "GlobalMenuActivity.h"
 #include "OpdsServerStore.h"
@@ -11,15 +12,17 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
-#include "home/MathGameActivity.h"
 #include "home/RecentBooksActivity.h"
 #include "home/SavedWordsActivity.h"
-#include "home/WordGameActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "reader/ReaderActivity.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
 #include "util/FullScreenMessageActivity.h"
+#if READER_GAMES
+#include "home/MathGameActivity.h"
+#include "home/WordGameActivity.h"
+#endif
 
 namespace {
 constexpr HalDisplay::RefreshMode kUiPageTransitionRefreshMode = HalDisplay::HALF_REFRESH;
@@ -287,6 +290,7 @@ void ActivityManager::goToSavedWords() {
   replaceActivity(std::make_unique<SavedWordsActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
 
+#if READER_GAMES
 void ActivityManager::goToWordGame() {
   replaceActivity(std::make_unique<WordGameActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
@@ -294,6 +298,7 @@ void ActivityManager::goToWordGame() {
 void ActivityManager::goToMathGame() {
   replaceActivity(std::make_unique<MathGameActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
+#endif
 
 void ActivityManager::goToReader(std::string path, const HalDisplay::RefreshMode replaceRefreshMode) {
   replaceActivity(std::make_unique<ReaderActivity>(renderer, mappedInput, std::move(path), replaceRefreshMode),

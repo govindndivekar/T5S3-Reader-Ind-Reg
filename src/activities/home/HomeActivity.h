@@ -4,12 +4,19 @@
 
 #include "../Activity.h"
 #include "./FileBrowserActivity.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 struct RecentBook;
 struct Rect;
 
 class HomeActivity final : public Activity {
+  struct MenuItem {
+    const char* label;
+    UIIcon icon;
+    void (*open)();
+  };
+
   ButtonNavigator buttonNavigator;
   int selectorIndex = 0;
   bool recentsLoading = false;
@@ -22,16 +29,9 @@ class HomeActivity final : public Activity {
   std::vector<RecentBook> recentBooks;
   std::string lastVisibleTextPrewarmKey;
   void onSelectBook(const std::string& path);
-  void onFileBrowserOpen();
-  void onRecentsOpen();
-  void onSettingsOpen();
-  void onFileTransferOpen();
-  void onOpdsBrowserOpen();
-  void onSavedWordsOpen();
-  void onWordGameOpen();
-  void onMathGameOpen();
   void activateSelection(int index);
 
+  std::vector<MenuItem> buildMenu() const;  // The options below the books, in the order shown
   int getMenuItemCount() const;
   Rect getMenuRect() const;
   bool storeCoverBuffer();    // Store frame buffer for cover image

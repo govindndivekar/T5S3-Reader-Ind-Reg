@@ -14,6 +14,7 @@
 #include <cstring>
 #include <vector>
 
+#include "BuildMode.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "MappedInputManager.h"
@@ -42,16 +43,24 @@ void recordUserContentText(FontCacheManager* fcm, const int systemFontId, const 
 }
 }  // namespace
 
-int HomeActivity::getMenuItemCount() const {
-  int count = 7;  // File Browser, Recents, File transfer, Saved Words, Word Game, Math Puzzle, Settings
-  if (!recentBooks.empty()) {
-    count += recentBooks.size();
-  }
+std::vector<HomeActivity::MenuItem> HomeActivity::buildMenu() const {
+  std::vector<MenuItem> menu;
+  menu.push_back({tr(STR_BROWSE_FILES), Folder, [] { activityManager.goToFileBrowser(); }});
+  menu.push_back({tr(STR_MENU_RECENT_BOOKS), Recent, [] { activityManager.goToRecentBooks(); }});
   if (hasOpdsServers) {
-    count++;
+    menu.push_back({tr(STR_OPDS_BROWSER), Library, [] { activityManager.goToBrowser(); }});
   }
-  return count;
+  menu.push_back({tr(STR_FILE_TRANSFER), Transfer, [] { activityManager.goToFileTransfer(); }});
+  menu.push_back({tr(STR_SAVED_WORDS), Cards, [] { activityManager.goToSavedWords(); }});
+#if READER_GAMES
+  menu.push_back({tr(STR_WORD_GAME), Game, [] { activityManager.goToWordGame(); }});
+  menu.push_back({tr(STR_MATH_GAME), Math, [] { activityManager.goToMathGame(); }});
+#endif
+  menu.push_back({tr(STR_SETTINGS_TITLE), Settings, [] { activityManager.goToSettings(); }});
+  return menu;
 }
+
+int HomeActivity::getMenuItemCount() const { return static_cast<int>(recentBooks.size() + buildMenu().size()); }
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
   recentBooks.clear();
@@ -312,27 +321,18 @@ void HomeActivity::render(RenderLock&&) {
                           std::bind(&HomeActivity::storeCoverBuffer, this));
 
   // Build menu items dynamically
-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_MENU_RECENT_BOOKS), tr(STR_FILE_TRANSFER),
-                                        tr(STR_SAVED_WORDS),  tr(STR_WORD_GAME),         tr(STR_MATH_GAME),
-                                        tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Recent, Transfer, Cards, Game, Math, Settings};
-
-  if (hasOpdsServers) {
-    menuItems.insert(menuItems.begin() + 2, tr(STR_OPDS_BROWSER));
-    menuIcons.insert(menuIcons.begin() + 2, Library);
-  }
+  std::vector<MenuItem> menu = buildMenu();
 
   if (metrics.homeContinueReadingInMenu) {
     // Insert Continue Reading at the top if enabled in theme
-    menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
-    menuIcons.insert(menuIcons.begin(), Book);
+    menu.insert(menu.begin(), {tr(STR_CONTINUE_READING), Book, nullptr});
   }
 
   GUI.drawButtonMenu(
-      renderer, getMenuRect(), static_cast<int>(menuItems.size()),
+      renderer, getMenuRect(), static_cast<int>(menu.size()),
       metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
-      [&menuItems](int index) { return std::string(menuItems[index]); },
-      [&menuIcons](int index) { return menuIcons[index]; });
+      [&menu](int index) { return std::string(menu[index].label); },
+      [&menu](int index) { return menu[index].icon; });
 
   const bool grid = GUI.usesButtonMenuGrid();
   const auto labels = mappedInput.mapLabels("", tr(STR_SELECT), grid ? tr(STR_DIR_LEFT) : tr(STR_DIR_UP),
@@ -349,50 +349,15 @@ void HomeActivity::render(RenderLock&&) {
 void HomeActivity::onSelectBook(const std::string& path) { activityManager.goToReader(path); }
 
 void HomeActivity::activateSelection(int index) {
-  int idx = 0;
-  int menuSelectedIndex = index - static_cast<int>(recentBooks.size());
-  const int fileBrowserIdx = idx++;
-  const int recentsIdx = idx++;
-  const int opdsLibraryIdx = hasOpdsServers ? idx++ : -1;
-  const int fileTransferIdx = idx++;
-  const int savedWordsIdx = idx++;
-  const int wordGameIdx = idx++;
-  const int mathGameIdx = idx++;
-  const int settingsIdx = idx;
-
-  if (index < static_cast<int>(recentBooks.size())) {
+  const int bookCount = static_cast<int>(recentBooks.size());
+  if (index < bookCount) {
     onSelectBook(recentBooks[index].path);
-  } else if (menuSelectedIndex == fileBrowserIdx) {
-    onFileBrowserOpen();
-  } else if (menuSelectedIndex == recentsIdx) {
-    onRecentsOpen();
-  } else if (menuSelectedIndex == opdsLibraryIdx) {
-    onOpdsBrowserOpen();
-  } else if (menuSelectedIndex == fileTransferIdx) {
-    onFileTransferOpen();
-  } else if (menuSelectedIndex == savedWordsIdx) {
-    onSavedWordsOpen();
-  } else if (menuSelectedIndex == wordGameIdx) {
-    onWordGameOpen();
-  } else if (menuSelectedIndex == mathGameIdx) {
-    onMathGameOpen();
-  } else if (menuSelectedIndex == settingsIdx) {
-    onSettingsOpen();
+    return;
+  }
+
+  const std::vector<MenuItem> menu = buildMenu();
+  const int menuIndex = index - bookCount;
+  if (menuIndex < static_cast<int>(menu.size())) {
+    menu[menuIndex].open();
   }
 }
-
-void HomeActivity::onFileBrowserOpen() { activityManager.goToFileBrowser(); }
-
-void HomeActivity::onRecentsOpen() { activityManager.goToRecentBooks(); }
-
-void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
-
-void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
-
-void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
-
-void HomeActivity::onSavedWordsOpen() { activityManager.goToSavedWords(); }
-
-void HomeActivity::onWordGameOpen() { activityManager.goToWordGame(); }
-
-void HomeActivity::onMathGameOpen() { activityManager.goToMathGame(); }

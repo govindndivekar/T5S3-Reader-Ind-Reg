@@ -24,6 +24,9 @@ class BoardBuild:
 BOARD_BUILDS = {
     "t5s3": BoardBuild("t5s3", "gh_release", "t5s3-pro"),
     "epd47": BoardBuild("epd47", "lilygo-epd47-s3-release", "lilygo-epd47-s3"),
+    # Read-only builds leave out the games, see src/BuildMode.h
+    "t5s3-read-only": BoardBuild("t5s3-read-only", "gh_release_read_only", "t5s3-pro"),
+    "epd47-read-only": BoardBuild("epd47-read-only", "lilygo-epd47-s3-read-only", "lilygo-epd47-s3"),
 }
 
 FIRMWARE_PREFIX = "corsspoint_lilygo"
@@ -46,7 +49,7 @@ def parse_args() -> argparse.Namespace:
         nargs="*",
         choices=BOARD_BUILDS,
         metavar="BOARD",
-        help="boards to build (default: t5s3 epd47)",
+        help=f"builds to make, from {', '.join(BOARD_BUILDS)} (default: all)",
     )
     parser.add_argument(
         "-j",

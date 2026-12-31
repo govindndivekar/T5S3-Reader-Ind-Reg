@@ -11,6 +11,7 @@ ConfirmationActivity::ConfirmationActivity(GfxRenderer& renderer, MappedInputMan
 
 void ConfirmationActivity::onEnter() {
   Activity::onEnter();
+  waitingForTouchRelease = isTouched();
 
   lineHeight = renderer.getLineHeight(fontId);
   const int maxWidth = renderer.getScreenWidth() - (margin * 2);
@@ -30,6 +31,12 @@ void ConfirmationActivity::onEnter() {
   startY = (renderer.getScreenHeight() - totalHeight) / 2;
 
   requestUpdate(true);
+}
+
+bool ConfirmationActivity::isTouched() const {
+  MappedInputManager::TouchPoint point;
+  unsigned long heldMs = 0;
+  return mappedInput.getTouchHold(point, heldMs, renderer);
 }
 
 void ConfirmationActivity::render(RenderLock&& lock) {
@@ -56,6 +63,9 @@ void ConfirmationActivity::render(RenderLock&& lock) {
 }
 
 void ConfirmationActivity::loop() {
+  // A finger that moved away ends in a swipe, so there is no tap to wait for.
+  if (waitingForTouchRelease && !isTouched()) waitingForTouchRelease = false;
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
     ActivityResult res;
     res.isCancelled = false;
@@ -74,6 +84,10 @@ void ConfirmationActivity::loop() {
 }
 
 bool ConfirmationActivity::onTouchTap(int16_t x, int16_t) {
+  if (waitingForTouchRelease) {
+    waitingForTouchRelease = false;
+    return true;
+  }
   ActivityResult res;
   res.isCancelled = x < renderer.getScreenWidth() / 2;
   setResult(std::move(res));

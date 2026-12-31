@@ -17,6 +17,7 @@
 
 namespace {
 constexpr unsigned long GO_HOME_MS = 1000;
+constexpr unsigned long TOUCH_DELETE_MS = 700;
 constexpr char UTF8_ELLIPSIS[] = "\xE2\x80\xA6";
 
 void appendTextKey(std::string& key, const std::string& text) {
@@ -185,7 +186,24 @@ void FileBrowserActivity::confirmDeleteSelectedFile() {
   startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, heading, entry), handler);
 }
 
+// Holding a finger on a file asks whether to delete it. Folders and the firmware picker have no such question.
+bool FileBrowserActivity::handleTouchHold() {
+  MappedInputManager::TouchPoint point;
+  unsigned long heldMs = 0;
+  if (mode != Mode::Books || !mappedInput.getTouchHold(point, heldMs, renderer) || heldMs < TOUCH_DELETE_MS) {
+    return false;
+  }
+  const int index = getTouchedIndex(point.x, point.y);
+  if (index < 0 || files[index].back() == '/') return false;
+
+  selectorIndex = index;
+  confirmDeleteSelectedFile();
+  return true;
+}
+
 void FileBrowserActivity::loop() {
+  if (handleTouchHold()) return;
+
   // Long press BACK (1s+) goes to root folder (Books mode only).
   // In firmware-pick mode we keep navigation simple: short Back = up dir / cancel.
   if (mode == Mode::Books && mappedInput.isPressed(MappedInputManager::Button::Back) &&
@@ -290,7 +308,7 @@ Rect FileBrowserActivity::getContentRect() const {
               renderer.getScreenHeight() - top - metrics.buttonHintsHeight - metrics.verticalSpacing - pathReserved};
 }
 
-bool FileBrowserActivity::onTouchTap(int16_t x, int16_t y) {
+int FileBrowserActivity::getTouchedIndex(const int x, const int y) const {
   const Rect content = getContentRect();
   const int pageItems = GUI.getFileItemsPerPage(content);
   const size_t pageStartIndex = selectorIndex / pageItems * pageItems;
@@ -298,13 +316,20 @@ bool FileBrowserActivity::onTouchTap(int16_t x, int16_t y) {
   for (int i = 0; i < pageItems && pageStartIndex + i < files.size(); ++i) {
     const Rect item = GUI.getFileItemRect(content, i);
     if (x >= item.x && x < item.x + item.width && y >= item.y && y < item.y + item.height) {
-      selectorIndex = pageStartIndex + i;
-      confirmPressStarted = false;
-      openSelectedEntry();
-      return true;
+      return static_cast<int>(pageStartIndex) + i;
     }
   }
-  return false;
+  return -1;
+}
+
+bool FileBrowserActivity::onTouchTap(int16_t x, int16_t y) {
+  const int index = getTouchedIndex(x, y);
+  if (index < 0) return false;
+
+  selectorIndex = index;
+  confirmPressStarted = false;
+  openSelectedEntry();
+  return true;
 }
 
 bool FileBrowserActivity::onTouchSwipe(int16_t, int16_t startY, int16_t, int16_t endY) {

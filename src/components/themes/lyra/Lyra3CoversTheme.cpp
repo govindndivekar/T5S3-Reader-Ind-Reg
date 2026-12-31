@@ -14,6 +14,7 @@
 #include "components/icons/cover.h"
 #include "components/icons/file24.h"
 #include "components/icons/folder24.h"
+#include "components/icons/games.h"
 #include "components/icons/home64.h"
 #include "components/icons/image24.h"
 #include "components/icons/text24.h"
@@ -70,6 +71,12 @@ const uint8_t* menuTileIcon(const UIIcon icon) {
       return MathGame64Icon;
     case UIIcon::Cards:
       return SavedWords64Icon;
+    case UIIcon::Games:
+      return Games64Icon;
+    case UIIcon::Chess:
+      return Chess64Icon;
+    case UIIcon::Snakes:
+      return Snakes64Icon;
     case UIIcon::Settings:
       return Settings264Icon;
     default:

@@ -53,8 +53,7 @@ std::vector<HomeActivity::MenuItem> HomeActivity::buildMenu() const {
   menu.push_back({tr(STR_FILE_TRANSFER), Transfer, [] { activityManager.goToFileTransfer(); }});
   menu.push_back({tr(STR_SAVED_WORDS), Cards, [] { activityManager.goToSavedWords(); }});
 #if READER_GAMES
-  menu.push_back({tr(STR_WORD_GAME), Game, [] { activityManager.goToWordGame(); }});
-  menu.push_back({tr(STR_MATH_GAME), Math, [] { activityManager.goToMathGame(); }});
+  menu.push_back({tr(STR_GAMES), Games, [] { activityManager.goToGames(); }});
 #endif
   menu.push_back({tr(STR_SETTINGS_TITLE), Settings, [] { activityManager.goToSettings(); }});
   return menu;

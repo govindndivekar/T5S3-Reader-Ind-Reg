@@ -5,8 +5,9 @@
 //   read only  no games; everything used for reading and for getting books stays
 //              (environments that end in -read-only, which define READ_ONLY_BUILD)
 //
-// A new game needs READER_GAMES in three places: its include and goTo function in ActivityManager, and its entry in
-// HomeActivity::buildMenu(). The linker then leaves out the game's own code and data, because nothing refers to them.
+// A new game goes in GamesActivity, with its include and goTo function inside READER_GAMES in ActivityManager. The home
+// menu has one entry for all games, in HomeActivity::buildMenu(). The linker then leaves out the games' own code and
+// data, because nothing refers to them.
 #ifdef READ_ONLY_BUILD
 #define READER_GAMES 0
 #else

@@ -133,7 +133,7 @@ void MathGameActivity::loop() {
     if (view.help) {
       toggleHelp();
     } else {
-      onGoHome();
+      activityManager.goToGames(1);
     }
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
     giveHint();

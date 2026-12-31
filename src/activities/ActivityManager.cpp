@@ -20,7 +20,10 @@
 #include "settings/SettingsActivity.h"
 #include "util/FullScreenMessageActivity.h"
 #if READER_GAMES
+#include "home/ChessActivity.h"
+#include "home/GamesActivity.h"
 #include "home/MathGameActivity.h"
+#include "home/SnakesActivity.h"
 #include "home/WordGameActivity.h"
 #endif
 
@@ -291,6 +294,18 @@ void ActivityManager::goToSavedWords() {
 }
 
 #if READER_GAMES
+void ActivityManager::goToGames(const int selected) {
+  replaceActivity(std::make_unique<GamesActivity>(renderer, mappedInput, selected), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToChess() {
+  replaceActivity(std::make_unique<ChessActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToSnakes() {
+  replaceActivity(std::make_unique<SnakesActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
+}
+
 void ActivityManager::goToWordGame() {
   replaceActivity(std::make_unique<WordGameActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }

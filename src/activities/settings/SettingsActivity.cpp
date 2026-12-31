@@ -292,7 +292,8 @@ bool SettingsActivity::onTouchTap(int16_t x, int16_t y) {
     return true;
   }
 
-  const int contentTop = metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight + metrics.verticalSpacing;
+  const int contentTop = metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
+                         metrics.verticalSpacing;
   const int contentHeight =
       pageHeight -
       (metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight + metrics.buttonHintsHeight +
@@ -325,23 +326,27 @@ void SettingsActivity::render(RenderLock&&) {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
 
-  GUI.drawSettingsHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.settingsHeaderHeight}, tr(STR_SETTINGS_TITLE),
-                 CROSSPOINT_VERSION);
+  GUI.drawSettingsHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.settingsHeaderHeight},
+                         tr(STR_SETTINGS_TITLE), CROSSPOINT_VERSION);
 
   std::vector<TabInfo> tabs;
   tabs.reserve(categoryCount);
   for (int i = 0; i < categoryCount; i++) {
     tabs.push_back({I18N.get(categoryNames[i]), selectedCategoryIndex == i});
   }
-  GUI.drawTabBar(renderer, Rect{0, metrics.topPadding + metrics.settingsHeaderHeight, pageWidth, metrics.settingsTabBarHeight}, tabs,
-                 selectedSettingIndex == 0);
+  GUI.drawTabBar(
+      renderer,
+      Rect{0, metrics.topPadding + metrics.settingsHeaderHeight, pageWidth, metrics.settingsTabBarHeight}, tabs,
+      selectedSettingIndex == 0);
 
   const auto& settings = *currentSettings;
   GUI.drawList(
       renderer,
-      Rect{0, metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight + metrics.verticalSpacing, pageWidth,
-           pageHeight - (metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight + metrics.buttonHintsHeight +
-                         metrics.verticalSpacing * 2)},
+      Rect{0, metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
+                  metrics.verticalSpacing,
+           pageWidth,
+           pageHeight - (metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
+                         metrics.buttonHintsHeight + metrics.verticalSpacing * 2)},
       settingsCount, selectedSettingIndex - 1,
       [&settings](int index) { return std::string(I18N.get(settings[index].nameId)); }, nullptr, nullptr,
       [&settings](int i) {

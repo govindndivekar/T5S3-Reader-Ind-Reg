@@ -15,6 +15,7 @@
 #include <Logging.h>
 #include <SPI.h>
 #include <builtinFonts/all.h>
+#include <esp_system.h>
 
 #include <cstring>
 
@@ -27,7 +28,6 @@
 #include "SdCardFontSystem.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
-#include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/ButtonNavigator.h"
@@ -327,8 +327,11 @@ void setup() {
 
 #ifdef ENABLE_SERIAL_LOG
   Serial.begin(115200);
+  // Gives a computer time to connect, so that it sees the first messages and AfterUSBPower is detected. Nobody waits for
+  // either when the reader wakes from sleep.
+  const bool wokeFromSleep = esp_reset_reason() == ESP_RST_DEEPSLEEP;
   const unsigned long serialStart = millis();
-  while (!Serial && (millis() - serialStart) < 500) {
+  while (!wokeFromSleep && !Serial && (millis() - serialStart) < 500) {
     delay(10);
   }
 #endif
@@ -390,25 +393,6 @@ void setup() {
 
   Board::setBacklightLevel(SETTINGS.backlightLevel);
 
-  // Recovery firmware mode: hold left side button (BTN_UP) together with the power button at
-  // boot to skip directly to the SD-card firmware update screen. Useful on devices where USB
-  // flashing has been locked down (e.g. recent X3 firmware).
-  bool recoveryFirmwareMode = false;
-  if (wakeupReason == HalGPIO::WakeupReason::PowerButton) {
-    // Refresh the cached button state a few times — isPressed() needs ~half a second to settle
-    // after boot per the HalGPIO contract. Use a millis-based deadline so we always wait the full
-    // settle window even if the loop body takes longer than expected on slow boots.
-    const unsigned long settleStart = millis();
-    while (millis() - settleStart < 500) {
-      gpio.update();
-      delay(10);
-    }
-    if (gpio.isPressed(HalGPIO::BTN_UP)) {
-      recoveryFirmwareMode = true;
-      LOG_INF("MAIN", "Recovery firmware mode (UP + POWER held at boot)");
-    }
-  }
-
   // First serial output only here to avoid timing inconsistencies for power button press duration verification
   LOG_DBG("MAIN", "Starting CrossPoint version " CROSSPOINT_VERSION);
 
@@ -423,13 +407,7 @@ void setup() {
     renderer.requestNextRefresh(refreshMode);
   };
 
-  if (recoveryFirmwareMode) {
-    prepareStartupRefresh(HalDisplay::HALF_REFRESH);
-    // Skip the boot splash and jump straight into the SD firmware picker.
-    activityManager.replaceActivity(
-        std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInputManager, /*recoveryMode=*/true),
-        HalDisplay::HALF_REFRESH);
-  } else if (HalSystem::isRebootFromPanic()) {
+  if (HalSystem::isRebootFromPanic()) {
     prepareStartupRefresh(HalDisplay::HALF_REFRESH);
     // If we rebooted from a panic, go directly to the crash report screen to show the panic info.
     activityManager.goToCrashReport();

@@ -94,8 +94,11 @@ class ActivityManager {
   void goToRecentBooks();
   void goToBrowser();
   void goToSavedWords();
+  void goToGames(int selected = 0);
   void goToWordGame();
   void goToMathGame();
+  void goToChess();
+  void goToSnakes();
   void goToReader(std::string path, HalDisplay::RefreshMode replaceRefreshMode = HalDisplay::HALF_REFRESH);
   void goToSleep(bool poweringOff = false);
   void goToBoot();

@@ -14,6 +14,7 @@
 #include "components/icons/cover.h"
 #include "components/icons/file24.h"
 #include "components/icons/folder24.h"
+#include "components/icons/games.h"
 #include "components/icons/home64.h"
 #include "components/icons/image24.h"
 #include "components/icons/text24.h"
@@ -38,6 +39,7 @@ constexpr int fileColumns = 2;
 constexpr int fileTileGap = 8;
 constexpr int fileTileMinHeight = 80;
 constexpr int fileIconSize = 24;
+constexpr int tabLabelPadding = 4;
 
 const uint8_t* fileTileIcon(const UIIcon icon) {
   switch (icon) {
@@ -70,6 +72,12 @@ const uint8_t* menuTileIcon(const UIIcon icon) {
       return MathGame64Icon;
     case UIIcon::Cards:
       return SavedWords64Icon;
+    case UIIcon::Games:
+      return Games64Icon;
+    case UIIcon::Chess:
+      return Chess64Icon;
+    case UIIcon::Snakes:
+      return Snakes64Icon;
     case UIIcon::Settings:
       return Settings264Icon;
     default:
@@ -83,6 +91,37 @@ Rect hintRect(const int screenWidth, const int screenHeight, const int index) {
   return Rect{menuSidePadding + index * (width + hintGap), screenHeight - height, width, height};
 }
 }  // namespace
+
+void Lyra3CoversTheme::drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,
+                                  const bool selected) const {
+  if (tabs.empty()) {
+    return;
+  }
+  if (selected) {
+    renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray);
+  }
+
+  // Equal parts of the full width, the same areas that a tap selects.
+  const int tabWidth = rect.width / static_cast<int>(tabs.size());
+  const int textY = rect.y + (rect.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+  int tabX = rect.x;
+  for (const auto& tab : tabs) {
+    if (tab.selected && selected) {
+      renderer.fillRoundedRect(tabX + 2, rect.y + 1, tabWidth - 4, rect.height - 4, cornerRadius, Color::Black);
+    } else if (tab.selected) {
+      renderer.fillRectDither(tabX, rect.y, tabWidth, rect.height - 3, Color::LightGray);
+      renderer.drawLine(tabX, rect.y + rect.height - 3, tabX + tabWidth - 1, rect.y + rect.height - 3, 2, true);
+    }
+    const auto label =
+        renderer.truncatedText(UI_12_FONT_ID, tab.label, tabWidth - tabLabelPadding * 2, EpdFontFamily::BOLD);
+    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, label.c_str(), EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, tabX + (tabWidth - textWidth) / 2, textY, label.c_str(),
+                      !(tab.selected && selected), EpdFontFamily::BOLD);
+    tabX += tabWidth;
+  }
+
+  renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
+}
 
 void Lyra3CoversTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                        const char* btn4) const {

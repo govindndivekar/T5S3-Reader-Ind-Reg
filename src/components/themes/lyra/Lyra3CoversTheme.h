@@ -15,6 +15,7 @@ constexpr ThemeMetrics values = [] {
   v.homeMenuTopOffset = 8;
   v.homeRecentBooksCount = 3;
   v.buttonHintsHeight = 56;
+  v.settingsTabBarHeight = 56;
   return v;
 }();
 }  // namespace Lyra3CoversMetrics
@@ -24,6 +25,8 @@ class Lyra3CoversTheme : public LyraTheme {
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            const int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                            std::function<bool()> storeCoverBuffer) const override;
+  void drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,
+                  bool selected) const override;
   void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                        const char* btn4) const override;
   std::array<Rect, 4> getButtonHintTouchBounds(const GfxRenderer& renderer) const override;

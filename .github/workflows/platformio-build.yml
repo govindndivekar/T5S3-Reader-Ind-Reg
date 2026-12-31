@@ -44,6 +44,10 @@ jobs:
             board_id: lilygo-epd47-s3
             firmware_name: firmware-lilygo-epd47-s3.bin
             merged_firmware_name: firmware-lilygo-epd47-s3-merged.bin
+          - environment: lilygo-epd47-s3-read-only
+            board_id: lilygo-epd47-s3
+            firmware_name: firmware-lilygo-epd47-s3-read-only.bin
+            merged_firmware_name: firmware-lilygo-epd47-s3-read-only-merged.bin
 
     steps:
       - name: Check out repository
@@ -82,7 +86,7 @@ jobs:
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ matrix.board_id }}
+          name: firmware-${{ matrix.environment }}
           path: |
             dist/${{ matrix.firmware_name }}
             dist/${{ matrix.merged_firmware_name }}

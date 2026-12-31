@@ -93,6 +93,10 @@ pio run -e t5s3-pro -t upload
 pio run -e lilygo-epd47-s3 -t upload
 ```
 
+   These are full builds. To leave out the games and keep everything used for reading, build
+   `lilygo-epd47-s3-read-only` (or `gh_release_read_only` for the T5S3 Pro) instead. Settings shows
+   `read-only` after the version number in these builds.
+
 4. If upload mode is not detected, hold the BOOT button and press RESET, or hold BOOT while reconnecting USB, then run the upload command again.
 
 5. Open the serial monitor if logs are needed:

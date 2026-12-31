@@ -43,6 +43,7 @@ struct ThemeMetrics {
 
   int tabSpacing;
   int tabBarHeight;
+  int settingsTabBarHeight;  // Tabs of the Settings screen only
 
   int scrollBarWidth;
   int scrollBarRightOffset;
@@ -75,7 +76,7 @@ struct ThemeMetrics {
   int keyboardKeyCornerRadius;
 };
 
-enum UIIcon { Folder, Text, Image, Book, File, Recent, Settings, Transfer, Library, Wifi, Hotspot, Game, Math, Cards };
+enum UIIcon { Folder, Text, Image, Book, File, Recent, Settings, Transfer, Library, Wifi, Hotspot, Game, Math, Cards, Games, Chess, Snakes };
 
 enum class KeyboardKeyType { Normal, Shift, Mode, Space, Del, Ok, Disabled };
 enum class TextRole { System, UserContent };
@@ -97,6 +98,7 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  .menuSpacing = 8,
                                  .tabSpacing = 10,
                                  .tabBarHeight = 50,
+                                 .settingsTabBarHeight = 50,
                                  .scrollBarWidth = 4,
                                  .scrollBarRightOffset = 5,
                                  .homeTopPadding = 40,

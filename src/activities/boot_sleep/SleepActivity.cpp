@@ -1,5 +1,6 @@
 #include "SleepActivity.h"
 
+#include <Board.h>
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -169,7 +170,8 @@ void SleepActivity::renderDefaultSleepScreen() const {
                               gpio.deviceIsEpd47() ? "Press PWR to power on" : "Hold PWR to power on");
   } else {
     renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
-    renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 120, "Tap screen to wake");
+    renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 120,
+                              Board::capabilities().hasTouchWake ? "Tap screen to wake" : "Press PWR to wake");
   }
 
 #ifdef ENABLE_SERIAL_LOG

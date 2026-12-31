@@ -58,7 +58,7 @@ bool EpubReaderFootnotesActivity::onTouchTap(int16_t, int16_t y) {
   const bool isLandscapeCw = orientation == GfxRenderer::Orientation::LandscapeClockwise;
   const bool isLandscapeCcw = orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterHeight = isPortraitInverted ? 50 : 0;
+  const int hintGutterHeight = isPortraitInverted ? UITheme::getInstance().getMetrics().buttonHintsHeight + 10 : 0;
   const int contentY = hintGutterHeight;
   constexpr int lineHeight = 36;
   const int visibleCount = std::max(1, (renderer.getScreenHeight() - contentY) / lineHeight);
@@ -89,11 +89,12 @@ void EpubReaderFootnotesActivity::render(RenderLock&&) {
   const bool isLandscapeCcw = orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
   // Inverted portrait: reserve vertical space for hints at the top.
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? 30 : 0;
+  const int hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? hintsHeight : 0;
   // Landscape CW places hints on the left edge; CCW keeps them on the right.
   const int contentX = isLandscapeCw ? hintGutterWidth : 0;
   const int contentWidth = pageWidth - hintGutterWidth;
-  const int hintGutterHeight = isPortraitInverted ? 50 : 0;
+  const int hintGutterHeight = isPortraitInverted ? hintsHeight + 10 : 0;
   const int contentY = hintGutterHeight;
 
   // Manual centering to honor content gutters.

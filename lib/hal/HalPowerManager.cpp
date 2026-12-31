@@ -6,6 +6,11 @@
 
 #include "HalGPIO.h"
 
+#if defined(BOARD_LILYGO_EPD47_S3)
+#include <driver/gpio.h>
+#include <esp_sleep.h>
+#endif
+
 HalPowerManager powerManager;  // Singleton instance
 
 void HalPowerManager::begin() {
@@ -14,6 +19,10 @@ void HalPowerManager::begin() {
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+#if defined(BOARD_LILYGO_EPD47_S3)
+  // The flash and the PSRAM, which holds the page, must keep their power during idle().
+  esp_sleep_pd_config(ESP_PD_DOMAIN_VDDSDIO, ESP_PD_OPTION_ON);
+#endif
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {
@@ -43,6 +52,33 @@ void HalPowerManager::setPowerSaving(bool enabled) {
     }
     isLowPower = false;
   }
+}
+
+void HalPowerManager::idle(const uint32_t ms) const {
+#if defined(BOARD_LILYGO_EPD47_S3)
+  // Sleep stops USB, so stay awake for a computer.
+  if (isLowPower && !Board::isUsbConnected()) {
+    constexpr auto button = static_cast<gpio_num_t>(BoardPins::PowerButton);
+    esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(ms) * 1000);
+    gpio_wakeup_enable(button, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+
+    const bool slept = esp_light_sleep_start() == ESP_OK;
+    const bool wokenByButton = slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+
+    // Deep sleep uses the same settings: a timer left on would switch the reader on again at once.
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+    gpio_wakeup_disable(button);
+
+    if (slept) {
+      // Lets the other tasks run. A held button ends every sleep at once, so pace the loop as when it is awake.
+      delay(wokenByButton ? 10 : 1);
+      return;
+    }
+  }
+#endif
+  delay(ms);
 }
 
 void HalPowerManager::startDeepSleep(HalGPIO& gpio, bool wakeOnTouch) const { gpio.startDeepSleep(wakeOnTouch); }

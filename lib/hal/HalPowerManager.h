@@ -34,6 +34,10 @@ class HalPowerManager {
   // Control CPU frequency for power saving
   void setPowerSaving(bool enabled);
 
+  // Waits for `ms` between two checks for input. On the EPD47 board in low-power mode, the whole chip sleeps meanwhile and
+  // a press of the power button ends the wait. All tasks stop, so the caller must hold the RenderLock.
+  void idle(uint32_t ms) const;
+
   // Setup wake up GPIO and enter deep sleep
   // Should be called inside main loop() to handle the currentLockMode
   void startDeepSleep(HalGPIO& gpio, bool wakeOnTouch = true) const;

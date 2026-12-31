@@ -614,7 +614,13 @@ void loop() {
     if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
-      delay(50);
+      constexpr uint32_t IDLE_CHECK_MS = 50;
+      if (RenderLock::peek()) {
+        delay(IDLE_CHECK_MS);
+      } else {
+        RenderLock lock;  // Never sleep while a page is drawn or sent to the screen
+        powerManager.idle(IDLE_CHECK_MS);
+      }
     } else {
       // Short delay to prevent tight loop while still being responsive
       delay(10);

@@ -108,3 +108,6 @@ jobs:
 
       - name: Run power saving tests
         run: bash test/run_hal_power_test.sh
+
+      - name: Run shutdown tests
+        run: bash test/run_hal_sleep_test.sh

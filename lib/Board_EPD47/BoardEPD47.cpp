@@ -20,6 +20,7 @@ constexpr uint8_t GT911_STATUS_HAVE_KEY = 0x10;
 constexpr uint8_t GT911_TOUCH_COUNT_MASK = 0x0F;
 constexpr uint8_t GT911_PRIMARY_ADDR = 0x5D;
 constexpr uint8_t GT911_BACKUP_ADDR = 0x14;
+constexpr unsigned long GT911_WAKE_TIMEOUT_MS = 2000;
 
 constexpr BoardCapabilities kCapabilities = {
     .hasBacklight = false,
@@ -265,15 +266,19 @@ bool GT911Touch::probeAddress(const uint8_t addr) {
 bool GT911Touch::begin() {
   // EPD47 ties RESET high in hardware. Drive INT high briefly to wake a
   // controller that may have been left asleep before probing both addresses.
-  pinMode(EPD47_TOUCH_INT, OUTPUT);
-  digitalWrite(EPD47_TOUCH_INT, HIGH);
-  delay(5);
-  pinMode(EPD47_TOUCH_INT, INPUT_PULLUP);
-  delay(50);
+  // LilyGo's example gives it a second to answer after deep sleep.
+  const unsigned long start = millis();
+  do {
+    pinMode(EPD47_TOUCH_INT, OUTPUT);
+    digitalWrite(EPD47_TOUCH_INT, HIGH);
+    delay(5);
+    pinMode(EPD47_TOUCH_INT, INPUT_PULLUP);
+    delay(50);
 
-  if (probeAddress(GT911_PRIMARY_ADDR) || probeAddress(GT911_BACKUP_ADDR)) {
-    return true;
-  }
+    if (probeAddress(GT911_PRIMARY_ADDR) || probeAddress(GT911_BACKUP_ADDR)) {
+      return true;
+    }
+  } while (millis() - start < GT911_WAKE_TIMEOUT_MS);
   address = GT911_PRIMARY_ADDR;
   available = false;
   return false;

@@ -431,10 +431,8 @@ void HalDisplay::requestNextDisplayEffect(const DisplayEffect effect) { pendingD
 
 void HalDisplay::suppressInitialFullRefresh() { forceFullRefresh = false; }
 
-void HalDisplay::deepSleep() {
-  epd_poweroff_all();
-  Board::deinitForSleep();
-}
+// HalGPIO::startDeepSleep() releases the pins. It has to reach the touch controller over I2C before that.
+void HalDisplay::deepSleep() { epd_poweroff_all(); }
 
 uint8_t* HalDisplay::getFrameBuffer() const { return frameBuffer; }
 

@@ -43,8 +43,7 @@ struct ThemeMetrics {
 
   int tabSpacing;
   int tabBarHeight;
-  int settingsHeaderHeight;  // Title and tabs of the Settings screen only
-  int settingsTabBarHeight;
+  int settingsTabBarHeight;  // Tabs of the Settings screen only
 
   int scrollBarWidth;
   int scrollBarRightOffset;
@@ -99,7 +98,6 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  .menuSpacing = 8,
                                  .tabSpacing = 10,
                                  .tabBarHeight = 50,
-                                 .settingsHeaderHeight = 45,
                                  .settingsTabBarHeight = 50,
                                  .scrollBarWidth = 4,
                                  .scrollBarRightOffset = 5,
@@ -158,8 +156,6 @@ class BaseTheme {
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title,
                           const char* subtitle = nullptr, TextRole titleRole = TextRole::System,
                           TextRole subtitleRole = TextRole::System, const char* leadingLabel = nullptr) const;
-  virtual void drawSettingsHeader(const GfxRenderer& renderer, Rect rect, const char* title,
-                                  const char* subtitle) const;
   virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
                              const char* rightLabel = nullptr) const;
   virtual void drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,

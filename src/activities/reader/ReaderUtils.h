@@ -109,31 +109,22 @@ inline int initialPagesUntilFullRefresh(const HalDisplay::RefreshMode initialRef
   return initialRefreshMode == HalDisplay::FULL_REFRESH ? 0 : SETTINGS.getRefreshFrequency();
 }
 
-// Grayscale anti-aliasing pass. The caller renders the BW page first,
-// captures it, renders gray planes, then updates the panel once.
-// Only the content callback is re-rendered; status bars stay in the captured
-// BW base so they are not updated twice.
-// Kept as a template to avoid std::function overhead; instantiated once per reader type.
-template <typename RenderFn>
-void renderAntiAliased(GfxRenderer& renderer, int& pagesUntilFullRefresh, RenderFn&& renderFn) {
-  if (!renderer.captureGrayscaleBaseBuffer()) {
-    LOG_ERR("READER", "Failed to capture BW buffer for anti-aliasing");
+// Draws the page text and shows the page. drawText runs once and draws the gray edges of the letters along with the
+// black and white page, see GfxRenderer::beginSmoothText(). drawStatusBar stays black and white. Kept as a template to
+// avoid std::function overhead; instantiated once per reader type.
+template <typename TextFn, typename StatusBarFn>
+void drawAndShowSmoothPage(GfxRenderer& renderer, int& pagesUntilFullRefresh, TextFn&& drawText,
+                           StatusBarFn&& drawStatusBar) {
+  const bool smooth = renderer.beginSmoothText();
+  drawText();
+  renderer.endSmoothText();
+  drawStatusBar();
+
+  if (smooth) {
+    renderer.displayGrayBuffer(takeReaderRefreshMode(pagesUntilFullRefresh));
+  } else {
     displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
-    return;
   }
-
-  renderer.clearScreen(0x00);
-  renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
-  renderFn();
-  renderer.copyGrayscaleLsbBuffers();
-
-  renderer.clearScreen(0x00);
-  renderer.setRenderMode(GfxRenderer::GRAYSCALE_MSB);
-  renderFn();
-  renderer.copyGrayscaleMsbBuffers();
-
-  renderer.displayGrayBuffer(takeReaderRefreshMode(pagesUntilFullRefresh));
-  renderer.setRenderMode(GfxRenderer::BW);
 }
 
 }  // namespace ReaderUtils

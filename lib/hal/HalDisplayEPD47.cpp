@@ -430,6 +430,23 @@ void HalDisplay::deepSleep() {
 
 uint8_t* HalDisplay::getFrameBuffer() const { return frameBuffer; }
 
+bool HalDisplay::prepareGrayscalePlanes(uint8_t** lsbPlane, uint8_t** msbPlane) {
+  if (!grayscaleLsbBuffer) {
+    grayscaleLsbBuffer = allocatePlane();
+  }
+  if (!grayscaleMsbBuffer) {
+    grayscaleMsbBuffer = allocatePlane();
+  }
+  if (!grayscaleLsbBuffer || !grayscaleMsbBuffer) {
+    return false;
+  }
+  memset(grayscaleLsbBuffer, 0, BUFFER_SIZE);
+  memset(grayscaleMsbBuffer, 0, BUFFER_SIZE);
+  *lsbPlane = grayscaleLsbBuffer;
+  *msbPlane = grayscaleMsbBuffer;
+  return true;
+}
+
 void HalDisplay::copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer) {
   copyGrayscaleLsbBuffers(lsbBuffer);
   copyGrayscaleMsbBuffers(msbBuffer);

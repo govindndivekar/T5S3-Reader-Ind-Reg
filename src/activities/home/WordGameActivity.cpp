@@ -155,7 +155,7 @@ void WordGameActivity::loop() {
       next.help = false;
       show(next);
     } else {
-      onGoHome();
+      activityManager.goToGames(0);
     }
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
     giveHint();

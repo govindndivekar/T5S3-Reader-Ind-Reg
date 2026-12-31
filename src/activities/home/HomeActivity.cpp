@@ -43,7 +43,7 @@ void recordUserContentText(FontCacheManager* fcm, const int systemFontId, const 
 }  // namespace
 
 int HomeActivity::getMenuItemCount() const {
-  int count = 7;  // File Browser, Recents, File transfer, Saved Words, Word Game, Math Puzzle, Settings
+  int count = 6;  // File Browser, Recents, File transfer, Saved Words, Games, Settings
   if (!recentBooks.empty()) {
     count += recentBooks.size();
   }
@@ -313,9 +313,8 @@ void HomeActivity::render(RenderLock&&) {
 
   // Build menu items dynamically
   std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_MENU_RECENT_BOOKS), tr(STR_FILE_TRANSFER),
-                                        tr(STR_SAVED_WORDS),  tr(STR_WORD_GAME),         tr(STR_MATH_GAME),
-                                        tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Recent, Transfer, Cards, Game, Math, Settings};
+                                        tr(STR_SAVED_WORDS),  tr(STR_GAMES),             tr(STR_SETTINGS_TITLE)};
+  std::vector<UIIcon> menuIcons = {Folder, Recent, Transfer, Cards, Games, Settings};
 
   if (hasOpdsServers) {
     menuItems.insert(menuItems.begin() + 2, tr(STR_OPDS_BROWSER));
@@ -356,8 +355,7 @@ void HomeActivity::activateSelection(int index) {
   const int opdsLibraryIdx = hasOpdsServers ? idx++ : -1;
   const int fileTransferIdx = idx++;
   const int savedWordsIdx = idx++;
-  const int wordGameIdx = idx++;
-  const int mathGameIdx = idx++;
+  const int gamesIdx = idx++;
   const int settingsIdx = idx;
 
   if (index < static_cast<int>(recentBooks.size())) {
@@ -372,10 +370,8 @@ void HomeActivity::activateSelection(int index) {
     onFileTransferOpen();
   } else if (menuSelectedIndex == savedWordsIdx) {
     onSavedWordsOpen();
-  } else if (menuSelectedIndex == wordGameIdx) {
-    onWordGameOpen();
-  } else if (menuSelectedIndex == mathGameIdx) {
-    onMathGameOpen();
+  } else if (menuSelectedIndex == gamesIdx) {
+    onGamesOpen();
   } else if (menuSelectedIndex == settingsIdx) {
     onSettingsOpen();
   }
@@ -393,6 +389,4 @@ void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
 
 void HomeActivity::onSavedWordsOpen() { activityManager.goToSavedWords(); }
 
-void HomeActivity::onWordGameOpen() { activityManager.goToWordGame(); }
-
-void HomeActivity::onMathGameOpen() { activityManager.goToMathGame(); }
+void HomeActivity::onGamesOpen() { activityManager.goToGames(); }

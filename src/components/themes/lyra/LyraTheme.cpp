@@ -18,6 +18,7 @@
 #include "components/icons/file24.h"
 #include "components/icons/folder.h"
 #include "components/icons/folder24.h"
+#include "components/icons/games.h"
 #include "components/icons/hotspot.h"
 #include "components/icons/image24.h"
 #include "components/icons/library.h"
@@ -108,6 +109,12 @@ const uint8_t* iconForName(UIIcon icon, int size) {
         return MathGameIcon;
       case UIIcon::Cards:
         return SavedWordsIcon;
+      case UIIcon::Games:
+        return GamesIcon;
+      case UIIcon::Chess:
+        return ChessIcon;
+      case UIIcon::Snakes:
+        return SnakesIcon;
       default:
         return nullptr;
     }

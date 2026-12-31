@@ -8,12 +8,15 @@
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
+#include "home/ChessActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
+#include "home/GamesActivity.h"
 #include "home/HomeActivity.h"
 #include "home/MathGameActivity.h"
 #include "home/RecentBooksActivity.h"
 #include "home/SavedWordsActivity.h"
+#include "home/SnakesActivity.h"
 #include "home/WordGameActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "reader/ReaderActivity.h"
@@ -285,6 +288,18 @@ void ActivityManager::goToBrowser() {
 
 void ActivityManager::goToSavedWords() {
   replaceActivity(std::make_unique<SavedWordsActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToGames(const int selected) {
+  replaceActivity(std::make_unique<GamesActivity>(renderer, mappedInput, selected), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToChess() {
+  replaceActivity(std::make_unique<ChessActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
+}
+
+void ActivityManager::goToSnakes() {
+  replaceActivity(std::make_unique<SnakesActivity>(renderer, mappedInput), kUiPageTransitionRefreshMode);
 }
 
 void ActivityManager::goToWordGame() {

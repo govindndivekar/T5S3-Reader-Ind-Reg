@@ -331,8 +331,11 @@ On touch boards, hold a finger on a word in an EPUB for half a second. The word 
 
 The days need the clock, which is set whenever the reader is on WiFi. Without it, every word is shown each time, the ones you know least first. The meanings come from the dictionaries on the SD card, so keep those installed. The words are saved in `/.crosspoint/savedwords.txt`.
 
+### Games
+**Games** on the home screen opens a menu with Word Game, Math Puzzle, Chess, and Snakes and Ladders. All of them work offline and keep their state on the SD card, so you can stop at any time and go on later.
+
 ### Word Game
-**Word Game** on the home screen hides an English word of five letters. Find it in six guesses, typed on the on-screen keyboard. It works offline.
+**Word Game** hides an English word of five letters. Find it in six guesses, typed on the on-screen keyboard. It works offline.
 
 * **Black tile:** The word has this letter, in this place.
 * **Circled letter:** The word has this letter, in another place.
@@ -343,7 +346,7 @@ The first letter of the word is given, in the corner of its box. **Hint** at the
 The game and the score are saved on the SD card after every guess, in `/.crosspoint/wordgame.txt`. After a game, **Meaning** looks the word up if a dictionary is installed, and **Next word** starts a new one.
 
 ### Math Puzzle
-**Math Puzzle** on the home screen shows a square of nine numbers. Every row is a sum from left to right, and every column is a sum from top to bottom. Fill in the numbers that are missing. It works offline.
+**Math Puzzle** shows a square of nine numbers. Every row is a sum from left to right, and every column is a sum from top to bottom. Fill in the numbers that are missing. It works offline.
 
 * **Easy:** Numbers up to 20, three missing.
 * **Medium:** Numbers up to 50, four missing, with adding and subtracting mixed.
@@ -352,6 +355,18 @@ The game and the score are saved on the SD card after every guess, in `/.crosspo
 Tap an empty box, then the digits. **Check** crosses out the numbers that are not right. **Hint** at the bottom shows a sum that can be worked out now, and the number itself if it is tapped again. Every puzzle can be solved step by step, without guessing.
 
 Each level keeps its own puzzle. The puzzles and the score are saved on the SD card in `/.crosspoint/mathgame.txt`.
+
+### Chess
+Play against the reader, or choose **2 players** and pass it around. Tap a piece to see where it can go: dots are free squares, and rings are pieces you can take. Then tap the square. All rules are included: castling (move the king two squares), en passant, promotion, and the draws.
+
+* **Easy:** Looks one move ahead and makes mistakes.
+* **Medium:** Looks further ahead and plays with care.
+* **Hard:** Thinks for up to eight seconds.
+
+The level can be changed during a game. **Hint** suggests a move, and **Take back** undoes your last move and the reader's answer. **New game** lets you play White or Black. The game is saved after every move in `/.crosspoint/chess.txt`.
+
+### Snakes and Ladders
+Play against the reader, or with two to four people. Tap **Roll the die** to move. A six gives another turn, and square 100 has to be reached exactly. Each number of players keeps its own game, saved in `/.crosspoint/snakes.txt`.
 
 ### Supported Languages
 

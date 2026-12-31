@@ -38,6 +38,8 @@ constexpr int fileColumns = 2;
 constexpr int fileTileGap = 8;
 constexpr int fileTileMinHeight = 80;
 constexpr int fileIconSize = 24;
+constexpr int settingsTitleGap = 5;
+constexpr int tabLabelPadding = 4;
 
 const uint8_t* fileTileIcon(const UIIcon icon) {
   switch (icon) {
@@ -83,6 +85,53 @@ Rect hintRect(const int screenWidth, const int screenHeight, const int index) {
   return Rect{menuSidePadding + index * (width + hintGap), screenHeight - height, width, height};
 }
 }  // namespace
+
+void Lyra3CoversTheme::drawSettingsHeader(const GfxRenderer& renderer, Rect rect, const char* title,
+                                          const char* subtitle) const {
+  constexpr int sidePadding = Lyra3CoversMetrics::values.contentSidePadding;
+  const int titleWidth = renderer.getTextWidth(NOTOSANS_18_FONT_ID, title, EpdFontFamily::BOLD);
+  const auto fittedSubtitle =
+      renderer.truncatedText(SMALL_FONT_ID, subtitle, std::max(0, rect.width - titleWidth - sidePadding * 3));
+
+  // Battery and subtitle. Without a title, the line below it is not drawn either.
+  LyraTheme::drawHeader(renderer, rect, nullptr, fittedSubtitle.c_str(), TextRole::System, TextRole::System, nullptr);
+
+  const int lineY = rect.y + rect.height - 3;
+  const int titleY = lineY - settingsTitleGap - renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  renderer.drawText(NOTOSANS_18_FONT_ID, rect.x + sidePadding, titleY, title, true, EpdFontFamily::BOLD);
+  renderer.drawLine(rect.x, lineY, rect.x + rect.width - 1, lineY, 3, true);
+}
+
+void Lyra3CoversTheme::drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,
+                                  const bool selected) const {
+  if (tabs.empty()) {
+    return;
+  }
+  if (selected) {
+    renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray);
+  }
+
+  // Equal parts of the full width, the same areas that a tap selects.
+  const int tabWidth = rect.width / static_cast<int>(tabs.size());
+  const int textY = rect.y + (rect.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+  int tabX = rect.x;
+  for (const auto& tab : tabs) {
+    if (tab.selected && selected) {
+      renderer.fillRoundedRect(tabX + 2, rect.y + 1, tabWidth - 4, rect.height - 4, cornerRadius, Color::Black);
+    } else if (tab.selected) {
+      renderer.fillRectDither(tabX, rect.y, tabWidth, rect.height - 3, Color::LightGray);
+      renderer.drawLine(tabX, rect.y + rect.height - 3, tabX + tabWidth - 1, rect.y + rect.height - 3, 2, true);
+    }
+    const auto label =
+        renderer.truncatedText(UI_12_FONT_ID, tab.label, tabWidth - tabLabelPadding * 2, EpdFontFamily::BOLD);
+    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, label.c_str(), EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, tabX + (tabWidth - textWidth) / 2, textY, label.c_str(),
+                      !(tab.selected && selected), EpdFontFamily::BOLD);
+    tabX += tabWidth;
+  }
+
+  renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
+}
 
 void Lyra3CoversTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                        const char* btn4) const {

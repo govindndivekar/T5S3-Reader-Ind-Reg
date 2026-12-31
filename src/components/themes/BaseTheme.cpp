@@ -543,6 +543,11 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   }
 }
 
+void BaseTheme::drawSettingsHeader(const GfxRenderer& renderer, Rect rect, const char* title,
+                                   const char* subtitle) const {
+  drawHeader(renderer, rect, title, subtitle);
+}
+
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
   constexpr int underlineHeight = 2;  // Height of selection underline
   constexpr int underlineGap = 4;     // Gap between text and underline

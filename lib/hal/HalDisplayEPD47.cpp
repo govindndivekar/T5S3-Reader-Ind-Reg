@@ -70,6 +70,7 @@ class ImageDrawer {
 
   void draw(const uint8_t* packedImage) {
     image = packedImage;
+    vTaskDelay(pdMS_TO_TICKS(kClearPauseMs));
     for (frame = 0; frame < kFrames; frame++) {
       xTaskNotifyGive(reader);
       xTaskNotifyGive(writer);
@@ -89,6 +90,8 @@ class ImageDrawer {
   // The pixels keep their charge between two frames, so this pause also darkens the image. A shorter one makes page turns
   // faster and the letters, above all their gray edges, lighter. The LilyGo driver waits about 10 ms.
   static constexpr uint32_t kFramePauseMs = 5;
+  // Lets the white of the clearing settle. The same pause as in the LilyGo driver.
+  static constexpr uint32_t kClearPauseMs = 10;
   // How long each frame drives the pixels, in 0.1 us. Same values as the LilyGo driver.
   static constexpr uint16_t kFrameTimes[kFrames] = {30, 30, 20, 20, 30, 30, 30, 40, 40, 50, 50, 50, 100, 200, 300};
 

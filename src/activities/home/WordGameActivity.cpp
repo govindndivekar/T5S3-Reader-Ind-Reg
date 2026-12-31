@@ -461,7 +461,7 @@ void WordGameActivity::render(RenderLock&&) {
   if (sameScreen) {
     renderer.displayChanges();
   } else {
-    renderer.displayBuffer();
+    renderer.displayBuffer(HalDisplay::HALF_REFRESH);  // Also removes the traces of partial updates
   }
   drawnHelp = shown.help;
   drawnGuessCount = shown.game.getGuessCount();

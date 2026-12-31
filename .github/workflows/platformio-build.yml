@@ -102,3 +102,6 @@ jobs:
 
       - name: Run streaming JSON parser tests
         run: bash test/run_streaming_json_parser_test.sh
+
+      - name: Run clock tests
+        run: bash test/run_hal_clock_test.sh

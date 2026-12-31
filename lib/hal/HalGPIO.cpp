@@ -1,6 +1,7 @@
 #include <HalGPIO.h>
 
 #include <Logging.h>
+#include <driver/rtc_io.h>
 #include <esp_sleep.h>
 
 // Global HalGPIO instance
@@ -10,6 +11,7 @@ namespace {
 constexpr uint16_t TOUCH_SWIPE_THRESHOLD = 25;
 constexpr unsigned long TOUCH_RELEASE_GRACE_MS = 300;
 constexpr unsigned long TOUCH_HOME_BUTTON_DEBOUNCE_MS = 40;
+constexpr unsigned long BUTTON_RELEASE_MS = 50;
 constexpr uint64_t POWER_WAKE_MASK = 1ULL << BoardPins::PowerButton;
 constexpr uint64_t TOUCH_WAKE_MASK = 1ULL << BoardPins::TouchInterrupt;
 
@@ -211,6 +213,20 @@ void HalGPIO::startDeepSleep(bool wakeOnTouch) {
   pinMode(BoardPins::PowerButton, INPUT_PULLUP);
 #if !defined(BOARD_LILYGO_EPD47_S3)
   pinMode(BoardPins::TouchInterrupt, INPUT_PULLUP);
+#endif
+
+  // The button may have been pressed while the last screen was drawn. Going to sleep with it down would switch the
+  // reader on again at once.
+  for (unsigned long releasedSince = millis(); millis() - releasedSince < BUTTON_RELEASE_MS; delay(5)) {
+    if (digitalRead(BoardPins::PowerButton) == LOW) {
+      releasedSince = millis();
+    }
+  }
+#if defined(BOARD_LILYGO_EPD47_S3)
+  // During deep sleep the RTC's own pull resistors apply. Its pull-down is on by default and looks like a press if
+  // anything keeps the RTC_PERIPH domain on.
+  rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(BoardPins::PowerButton));
+  rtc_gpio_pullup_en(static_cast<gpio_num_t>(BoardPins::PowerButton));
 #endif
   const bool enableTouchWake = wakeOnTouch && Board::capabilities().hasTouchWake;
   const uint64_t wakeMask = enableTouchWake ? (POWER_WAKE_MASK | TOUCH_WAKE_MASK) : POWER_WAKE_MASK;

@@ -105,3 +105,6 @@ jobs:
 
       - name: Run clock tests
         run: bash test/run_hal_clock_test.sh
+
+      - name: Run shutdown tests
+        run: bash test/run_hal_sleep_test.sh

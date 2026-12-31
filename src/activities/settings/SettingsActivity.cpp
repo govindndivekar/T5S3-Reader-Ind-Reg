@@ -381,6 +381,9 @@ void SettingsActivity::render(RenderLock&&) {
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
-  // Keep settings interactions cleaner than FAST refresh without falling back to full flashing.
-  renderer.displayBuffer(HalDisplay::BALANCED_REFRESH);
+  // Keep settings interactions cleaner than FAST refresh without falling back to full flashing. Another tab replaces the
+  // whole list, whose old text stays faintly visible unless the screen is cleared twice.
+  const bool sameTab = selectedCategoryIndex == drawnCategoryIndex;
+  renderer.displayBuffer(sameTab ? HalDisplay::BALANCED_REFRESH : HalDisplay::HALF_REFRESH);
+  drawnCategoryIndex = selectedCategoryIndex;
 }

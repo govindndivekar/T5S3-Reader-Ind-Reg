@@ -296,5 +296,5 @@ void SavedWordsActivity::render(RenderLock&&) {
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", onCard ? tr(STR_SAVED_WORDS_REMOVE) : "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  renderer.displayBuffer();
+  renderer.displayBuffer(HalDisplay::HALF_REFRESH);  // FAST_REFRESH leaves the last word faintly visible
 }

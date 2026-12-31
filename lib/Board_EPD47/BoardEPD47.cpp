@@ -293,7 +293,10 @@ void GT911Touch::sleep() {
   available = false;
 }
 
-bool GT911Touch::readPoint(TouchPoint* point, bool* homeButtonPressed) {
+bool GT911Touch::readPoint(TouchPoint* point, bool* homeButtonPressed, bool* lifted) {
+  if (lifted) {
+    *lifted = false;
+  }
   if (homeButtonPressed) {
     *homeButtonPressed = false;
   }
@@ -310,6 +313,9 @@ bool GT911Touch::readPoint(TouchPoint* point, bool* homeButtonPressed) {
   }
   if ((status & GT911_TOUCH_COUNT_MASK) == 0) {
     writeReg8(GT911_STATUS_REG, 0);
+    if (lifted) {
+      *lifted = true;
+    }
     return false;
   }
 

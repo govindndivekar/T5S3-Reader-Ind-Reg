@@ -8,6 +8,9 @@ HalGPIO gpio;
 
 namespace {
 constexpr uint16_t TOUCH_SWIPE_THRESHOLD = 25;
+// A touch ends this long after the controller reports that the finger left the screen.
+constexpr unsigned long TOUCH_LIFT_DEBOUNCE_MS = 30;
+// Without such a report, for example because it was overwritten before it was read, a touch ends after this silence.
 constexpr unsigned long TOUCH_RELEASE_GRACE_MS = 300;
 constexpr unsigned long TOUCH_HOME_BUTTON_DEBOUNCE_MS = 40;
 constexpr uint64_t POWER_WAKE_MASK = 1ULL << BoardPins::PowerButton;
@@ -38,10 +41,25 @@ void HalGPIO::begin() {
   update();
 }
 
+void HalGPIO::endTouch() {
+  touchActive = false;
+  if (!touchMoved) {
+    touchTapPoint = {touchStartX, touchStartY};
+    touchTapEvent = true;
+  } else {
+    // A moved touch is a swipe/drag. Latch its start and end so higher layers
+    // can detect directional gestures (e.g. a top-edge drag-down).
+    touchSwipeStart = {touchStartX, touchStartY};
+    touchSwipeEnd = currentTouchPoint;
+    touchSwipeEvent = true;
+  }
+}
+
 void HalGPIO::readTouchState() {
   Board::TouchPoint point;
   bool touchHomeButtonPressed = false;
-  const bool havePoint = touch.readPoint(&point, &touchHomeButtonPressed);
+  bool fingerLifted = false;
+  const bool havePoint = touch.readPoint(&point, &touchHomeButtonPressed, &fingerLifted);
 
   // Edge-detect the touch home button: emit a single event on each press (the transition to
   // pressed) rather than auto-repeating while the finger is held. This lets a quick second tap
@@ -57,20 +75,22 @@ void HalGPIO::readTouchState() {
     touchHomeButtonHeld = false;
   }
 
-  if (!havePoint) {
-    if (touchActive && millis() - lastTouchSeenTime > TOUCH_RELEASE_GRACE_MS) {
-      if (!touchMoved) {
-        touchTapPoint = {touchStartX, touchStartY};
-        touchTapEvent = true;
-      } else {
-        // A moved touch is a swipe/drag. Latch its start and end so higher layers
-        // can detect directional gestures (e.g. a top-edge drag-down).
-        touchSwipeStart = {touchStartX, touchStartY};
-        touchSwipeEnd = currentTouchPoint;
-        touchSwipeEvent = true;
-      }
-      touchActive = false;
+  const unsigned long now = millis();
+  if (touchActive && fingerLifted && !touchLifted) {
+    touchLifted = true;
+    touchLiftedTime = now;
+  }
+  if (touchActive) {
+    const bool ended = touchLifted ? now - touchLiftedTime >= TOUCH_LIFT_DEBOUNCE_MS
+                                   : !havePoint && now - lastTouchSeenTime > TOUCH_RELEASE_GRACE_MS;
+    if (ended) {
+      endTouch();
+    } else if (havePoint) {
+      touchLifted = false;  // The contact only flickered
     }
+  }
+
+  if (!havePoint) {
     return;
   }
 
@@ -81,6 +101,7 @@ void HalGPIO::readTouchState() {
 
   if (!touchActive) {
     touchActive = true;
+    touchLifted = false;
     touchStartX = x;
     touchStartY = y;
     currentTouchPoint = {x, y};

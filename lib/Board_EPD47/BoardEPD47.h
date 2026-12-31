@@ -128,7 +128,9 @@ class GT911Touch {
  public:
   bool begin();
   void sleep();
-  bool readPoint(TouchPoint* point, bool* homeButtonPressed = nullptr);
+  // Returns false both between two reports and when no finger is on the screen. `lifted` is set only when the controller
+  // reported that no finger is on the screen.
+  bool readPoint(TouchPoint* point, bool* homeButtonPressed = nullptr, bool* lifted = nullptr);
   bool isAvailable() const { return available; }
 
  private:

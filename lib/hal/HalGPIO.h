@@ -27,6 +27,8 @@ class HalGPIO {
   unsigned long touchStartTime = 0;
   TouchPoint currentTouchPoint;
   unsigned long lastTouchSeenTime = 0;
+  bool touchLifted = false;  // the controller reported that the finger left the screen
+  unsigned long touchLiftedTime = 0;
   bool touchMoved = false;
   bool touchTapEvent = false;
   TouchPoint touchTapPoint;
@@ -42,6 +44,7 @@ class HalGPIO {
 
   uint8_t getState();
   void readTouchState();
+  void endTouch();
 
  public:
   enum class DeviceType : uint8_t { T5S3Pro, LilyGoEPD47 };

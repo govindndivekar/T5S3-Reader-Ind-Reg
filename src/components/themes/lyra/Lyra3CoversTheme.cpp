@@ -39,7 +39,6 @@ constexpr int fileColumns = 2;
 constexpr int fileTileGap = 8;
 constexpr int fileTileMinHeight = 80;
 constexpr int fileIconSize = 24;
-constexpr int settingsTitleGap = 5;
 constexpr int tabLabelPadding = 4;
 
 const uint8_t* fileTileIcon(const UIIcon icon) {
@@ -92,22 +91,6 @@ Rect hintRect(const int screenWidth, const int screenHeight, const int index) {
   return Rect{menuSidePadding + index * (width + hintGap), screenHeight - height, width, height};
 }
 }  // namespace
-
-void Lyra3CoversTheme::drawSettingsHeader(const GfxRenderer& renderer, Rect rect, const char* title,
-                                          const char* subtitle) const {
-  constexpr int sidePadding = Lyra3CoversMetrics::values.contentSidePadding;
-  const int titleWidth = renderer.getTextWidth(NOTOSANS_18_FONT_ID, title, EpdFontFamily::BOLD);
-  const auto fittedSubtitle =
-      renderer.truncatedText(SMALL_FONT_ID, subtitle, std::max(0, rect.width - titleWidth - sidePadding * 3));
-
-  // Battery and subtitle. Without a title, the line below it is not drawn either.
-  LyraTheme::drawHeader(renderer, rect, nullptr, fittedSubtitle.c_str(), TextRole::System, TextRole::System, nullptr);
-
-  const int lineY = rect.y + rect.height - 3;
-  const int titleY = lineY - settingsTitleGap - renderer.getLineHeight(NOTOSANS_18_FONT_ID);
-  renderer.drawText(NOTOSANS_18_FONT_ID, rect.x + sidePadding, titleY, title, true, EpdFontFamily::BOLD);
-  renderer.drawLine(rect.x, lineY, rect.x + rect.width - 1, lineY, 3, true);
-}
 
 void Lyra3CoversTheme::drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,
                                   const bool selected) const {

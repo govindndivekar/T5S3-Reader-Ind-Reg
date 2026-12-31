@@ -264,7 +264,7 @@ bool SettingsActivity::onTouchTap(int16_t x, int16_t y) {
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const int tabTop = metrics.topPadding + metrics.settingsHeaderHeight;
+  const int tabTop = metrics.topPadding + metrics.headerHeight;
   const int tabBottom = tabTop + metrics.settingsTabBarHeight;
   if (y >= tabTop && y < tabBottom) {
     const int tappedCategory = std::clamp((x * categoryCount) / std::max(1, pageWidth), 0, categoryCount - 1);
@@ -292,11 +292,11 @@ bool SettingsActivity::onTouchTap(int16_t x, int16_t y) {
     return true;
   }
 
-  const int contentTop = metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
+  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.settingsTabBarHeight +
                          metrics.verticalSpacing;
   const int contentHeight =
       pageHeight -
-      (metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight + metrics.buttonHintsHeight +
+      (metrics.topPadding + metrics.headerHeight + metrics.settingsTabBarHeight + metrics.buttonHintsHeight +
        metrics.verticalSpacing * 2);
   const int rowHeight = metrics.listRowHeight;
   if (rowHeight <= 0 || y < contentTop || y >= contentTop + contentHeight) {
@@ -326,26 +326,24 @@ void SettingsActivity::render(RenderLock&&) {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
 
-  GUI.drawSettingsHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.settingsHeaderHeight},
-                         tr(STR_SETTINGS_TITLE), CROSSPOINT_VERSION);
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_SETTINGS_TITLE),
+                 CROSSPOINT_VERSION);
 
   std::vector<TabInfo> tabs;
   tabs.reserve(categoryCount);
   for (int i = 0; i < categoryCount; i++) {
     tabs.push_back({I18N.get(categoryNames[i]), selectedCategoryIndex == i});
   }
-  GUI.drawTabBar(
-      renderer,
-      Rect{0, metrics.topPadding + metrics.settingsHeaderHeight, pageWidth, metrics.settingsTabBarHeight}, tabs,
-      selectedSettingIndex == 0);
+  GUI.drawTabBar(renderer,
+                 Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.settingsTabBarHeight}, tabs,
+                 selectedSettingIndex == 0);
 
   const auto& settings = *currentSettings;
   GUI.drawList(
       renderer,
-      Rect{0, metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
-                  metrics.verticalSpacing,
+      Rect{0, metrics.topPadding + metrics.headerHeight + metrics.settingsTabBarHeight + metrics.verticalSpacing,
            pageWidth,
-           pageHeight - (metrics.topPadding + metrics.settingsHeaderHeight + metrics.settingsTabBarHeight +
+           pageHeight - (metrics.topPadding + metrics.headerHeight + metrics.settingsTabBarHeight +
                          metrics.buttonHintsHeight + metrics.verticalSpacing * 2)},
       settingsCount, selectedSettingIndex - 1,
       [&settings](int index) { return std::string(I18N.get(settings[index].nameId)); }, nullptr, nullptr,

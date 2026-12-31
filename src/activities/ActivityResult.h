@@ -25,6 +25,7 @@ struct MenuResult {
 
 struct ChapterResult {
   int spineIndex = 0;
+  std::string anchor;  // the place in the file where the chapter starts; empty for the top
 };
 
 struct PercentResult {

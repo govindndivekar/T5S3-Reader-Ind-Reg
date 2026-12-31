@@ -35,6 +35,8 @@ class EpubReaderChapterSelectionActivity final : public Activity {
   // Shows the page before (-1) or after (1) the current one. Stops at the first and last page.
   void turnPage(const Layout& layout, int direction);
 
+  void finishWithSelectedChapter();
+
   void drawPageButtons(const Layout& layout, int page) const;
 
  public:

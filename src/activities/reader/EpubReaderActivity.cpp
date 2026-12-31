@@ -443,9 +443,13 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       startActivityForResult(
           std::make_unique<EpubReaderChapterSelectionActivity>(renderer, mappedInput, epub, path, spineIdx),
           [this](const ActivityResult& result) {
-            if (!result.isCancelled && currentSpineIndex != std::get<ChapterResult>(result.data).spineIndex) {
+            if (!result.isCancelled) {
+              // One file of the book can hold several chapters, so the file alone does not say where to go.
+              const auto& chapter = std::get<ChapterResult>(result.data);
               RenderLock lock(*this);
-              currentSpineIndex = std::get<ChapterResult>(result.data).spineIndex;
+              currentSpineIndex = chapter.spineIndex;
+              pendingAnchor = chapter.anchor;
+              cachedChapterTotalPageCount = 0;  // it would move the page after a change of orientation in the menu
               nextPageNumber = 0;
               section.reset();
             }

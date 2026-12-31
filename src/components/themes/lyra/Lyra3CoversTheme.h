@@ -9,9 +9,12 @@ class GfxRenderer;
 namespace Lyra3CoversMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  v.homeCoverTileHeight = 293;  // Cover and two title lines
-  v.homeMenuTopOffset = 10;
+  v.homeTopPadding = 50;
+  v.homeCoverHeight = 270;
+  v.homeCoverTileHeight = 331;  // Cover and two title lines
+  v.homeMenuTopOffset = 8;
   v.homeRecentBooksCount = 3;
+  v.buttonHintsHeight = 56;
   return v;
 }();
 }  // namespace Lyra3CoversMetrics
@@ -21,6 +24,9 @@ class Lyra3CoversTheme : public LyraTheme {
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            const int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                            std::function<bool()> storeCoverBuffer) const override;
+  void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                       const char* btn4) const override;
+  std::array<Rect, 4> getButtonHintTouchBounds(const GfxRenderer& renderer) const override;
   Rect getButtonMenuItemRect(Rect rect, int buttonCount, int index) const override;
   void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                       const std::function<std::string(int index)>& buttonLabel,

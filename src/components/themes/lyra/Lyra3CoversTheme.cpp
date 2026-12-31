@@ -21,15 +21,22 @@
 
 // Internal constants
 namespace {
-constexpr int hPaddingInSelection = 8;
+// Three covers of 162 x 270 pixels (the 3:5 shape of the stored thumbnails) across the 540 pixel wide screen.
+constexpr int coversSidePadding = 12;
+constexpr int hPaddingInSelection = 5;
+constexpr int menuSidePadding = coversSidePadding + hPaddingInSelection;  // In line with the covers
+constexpr int menuLabelPadding = 8;
+constexpr int hintGap = 8;
+constexpr int hintLabelPadding = 6;
+constexpr int emptyHintHeight = 15;
 constexpr int cornerRadius = 6;
-constexpr int menuTileGap = 12;
+constexpr int menuTileGap = 10;
 constexpr int menuTileMaxHeight = 140;
 constexpr int menuTileIconSize = 64;
-constexpr int menuTileLabelGap = 10;
+constexpr int menuTileLabelGap = 4;
 constexpr int fileColumns = 2;
 constexpr int fileTileGap = 8;
-constexpr int fileTileMinHeight = 84;
+constexpr int fileTileMinHeight = 80;
 constexpr int fileIconSize = 24;
 
 const uint8_t* fileTileIcon(const UIIcon icon) {
@@ -69,12 +76,56 @@ const uint8_t* menuTileIcon(const UIIcon icon) {
       return nullptr;
   }
 }
+
+Rect hintRect(const int screenWidth, const int screenHeight, const int index) {
+  constexpr int height = Lyra3CoversMetrics::values.buttonHintsHeight;
+  const int width = (screenWidth - 2 * menuSidePadding - 3 * hintGap) / 4;
+  return Rect{menuSidePadding + index * (width + hintGap), screenHeight - height, width, height};
+}
 }  // namespace
+
+void Lyra3CoversTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                                       const char* btn4) const {
+  const GfxRenderer::Orientation originalOrientation = renderer.getOrientation();
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+
+  const char* labels[] = {btn1, btn2, btn3, btn4};
+  for (int i = 0; i < 4; ++i) {
+    Rect button = hintRect(renderer.getScreenWidth(), renderer.getScreenHeight(), i);
+    const bool hasLabel = labels[i] != nullptr && labels[i][0] != '\0';
+    if (!hasLabel) {
+      button.y += button.height - emptyHintHeight;
+      button.height = emptyHintHeight;
+    }
+    renderer.fillRoundedRect(button.x, button.y, button.width, button.height, cornerRadius, Color::White);
+    renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 1, cornerRadius, true, true, false, false,
+                             true);
+    if (!hasLabel) continue;
+
+    // Use the largest font in which the whole label fits
+    const int maxWidth = button.width - 2 * hintLabelPadding;
+    int font = UI_12_FONT_ID;
+    if (renderer.getTextWidth(font, labels[i]) > maxWidth) font = UI_10_FONT_ID;
+    if (renderer.getTextWidth(font, labels[i]) > maxWidth) font = SMALL_FONT_ID;
+    const std::string label = renderer.truncatedText(font, labels[i], maxWidth);
+    renderer.drawText(font, button.x + (button.width - renderer.getTextWidth(font, label.c_str())) / 2,
+                      button.y + (button.height - renderer.getLineHeight(font)) / 2, label.c_str());
+  }
+
+  renderer.setOrientation(originalOrientation);
+}
+
+std::array<Rect, 4> Lyra3CoversTheme::getButtonHintTouchBounds(const GfxRenderer& renderer) const {
+  const int width = renderer.getDisplayVisibleWidth();
+  const int height = renderer.getDisplayVisibleHeight();
+  return {hintRect(width, height, 0), hintRect(width, height, 1), hintRect(width, height, 2),
+          hintRect(width, height, 3)};
+}
 
 void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                                            const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
                                            bool& bufferRestored, std::function<bool()> storeCoverBuffer) const {
-  const int tileWidth = (rect.width - 2 * Lyra3CoversMetrics::values.contentSidePadding) / 3;
+  const int tileWidth = (rect.width - 2 * coversSidePadding) / 3;
   const int tileY = rect.y;
   const bool hasContinueReading = !recentBooks.empty();
 
@@ -87,7 +138,7 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
            i < std::min(static_cast<int>(recentBooks.size()), Lyra3CoversMetrics::values.homeRecentBooksCount); i++) {
         std::string coverPath = recentBooks[i].coverBmpPath;
         bool hasCover = true;
-        int tileX = Lyra3CoversMetrics::values.contentSidePadding + tileWidth * i;
+        int tileX = coversSidePadding + tileWidth * i;
         if (coverPath.empty()) {
           hasCover = false;
         } else {
@@ -104,11 +155,13 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
               float ratio = coverWidth / coverHeight;
               const float tileRatio = static_cast<float>(tileWidth - 2 * hPaddingInSelection) /
                                       static_cast<float>(Lyra3CoversMetrics::values.homeCoverHeight);
-              float cropX = 1.0f - (tileRatio / ratio);
+              // Fill the tile: cut the sides of a wide cover, or the top and bottom of a tall one
+              const float cropX = std::max(0.0f, 1.0f - tileRatio / ratio);
+              const float cropY = std::max(0.0f, 1.0f - ratio / tileRatio);
 
               renderer.drawBitmap(bitmap, tileX + hPaddingInSelection, tileY + hPaddingInSelection,
                                   tileWidth - 2 * hPaddingInSelection, Lyra3CoversMetrics::values.homeCoverHeight,
-                                  cropX);
+                                  cropX, cropY);
             } else {
               hasCover = false;
             }
@@ -137,7 +190,7 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
          i++) {
       bool bookSelected = (selectorIndex == i);
 
-      int tileX = Lyra3CoversMetrics::values.contentSidePadding + tileWidth * i;
+      int tileX = coversSidePadding + tileWidth * i;
 
       const int maxLineWidth = tileWidth - 2 * hPaddingInSelection;
 
@@ -180,7 +233,7 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
 Rect Lyra3CoversTheme::getButtonMenuItemRect(const Rect rect, const int buttonCount, const int index) const {
   constexpr int columns = 2;
   const int rows = std::max(1, (buttonCount + columns - 1) / columns);
-  const int side = Lyra3CoversMetrics::values.contentSidePadding;
+  const int side = menuSidePadding;
   const int width = (rect.width - 2 * side - (columns - 1) * menuTileGap) / columns;
   const int height = std::min(menuTileMaxHeight, (rect.height - (rows - 1) * menuTileGap) / rows);
   // With an odd count (OPDS browser enabled) the last tile fills its whole row.
@@ -210,7 +263,7 @@ void Lyra3CoversTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int butt
     }
 
     const std::string label =
-        renderer.truncatedText(UI_12_FONT_ID, buttonLabel(i).c_str(), tile.width - 2 * hPaddingInSelection);
+        renderer.truncatedText(UI_12_FONT_ID, buttonLabel(i).c_str(), tile.width - 2 * menuLabelPadding);
     const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, label.c_str());
     renderer.drawText(UI_12_FONT_ID, tile.x + (tile.width - labelWidth) / 2, y, label.c_str(), true);
   }
@@ -250,7 +303,7 @@ void Lyra3CoversTheme::drawFileItems(const GfxRenderer& renderer, const Rect rec
     const int textX = tile.x + 10 + fileIconSize + 10;
     const int maxLines = std::clamp((tile.height - 6) / std::max(1, lineHeight), 1, 3);
     const auto lines = wrappedTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent, name(i).c_str(),
-                                          tile.x + tile.width - hPaddingInSelection - textX, maxLines);
+                                          tile.x + tile.width - menuLabelPadding - textX, maxLines);
     int y = tile.y + (tile.height - static_cast<int>(lines.size()) * lineHeight) / 2;
     for (const auto& line : lines) {
       drawTextForRole(renderer, SMALL_FONT_ID, TextRole::UserContent, textX, y, line.c_str(), true);

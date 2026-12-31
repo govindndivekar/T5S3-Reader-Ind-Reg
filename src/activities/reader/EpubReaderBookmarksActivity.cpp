@@ -51,7 +51,8 @@ void EpubReaderBookmarksActivity::onExit() { Activity::onExit(); }
 int EpubReaderBookmarksActivity::getGutterBottom(const GfxRenderer& renderer) const {
   const auto orientation = renderer.getOrientation();
   const bool isPortrait = orientation == GfxRenderer::Orientation::Portrait;
-  return isPortrait ? 75 : 40;
+  const int hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  return isPortrait ? hintsHeight + 35 : hintsHeight;
 }
 
 int EpubReaderBookmarksActivity::getListHeight(const GfxRenderer& renderer) const {
@@ -74,7 +75,7 @@ int EpubReaderBookmarksActivity::getTouchedBookmarkIndex(const int16_t y) const 
 
   const auto orientation = renderer.getOrientation();
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int contentY = isPortraitInverted ? 50 : 0;
+  const int contentY = isPortraitInverted ? UITheme::getInstance().getMetrics().buttonHintsHeight + 10 : 0;
   const int listY = contentY + TITLE_HEIGHT;
   const int rowHeight = getRowHeight();
   const int pageItems = getPageItems();
@@ -281,10 +282,11 @@ void EpubReaderBookmarksActivity::render(RenderLock&&) {
   const bool isLandscapeCw = orientation == GfxRenderer::Orientation::LandscapeClockwise;
   const bool isLandscapeCcw = orientation == GfxRenderer::Orientation::LandscapeCounterClockwise;
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? 40 : 0;
+  const int hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? hintsHeight : 0;
   const int contentX = isLandscapeCw ? hintGutterWidth : 0;
   const int contentWidth = pageWidth - hintGutterWidth;
-  const int contentY = isPortraitInverted ? 50 : 0;
+  const int contentY = isPortraitInverted ? hintsHeight + 10 : 0;
   const int hintGutterBottom = getGutterBottom(renderer);
   const int listY = contentY + TITLE_HEIGHT;
   const int listHeight = getListHeight(renderer);

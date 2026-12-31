@@ -76,7 +76,7 @@ void EpubReaderMenuActivity::loop() {
 bool EpubReaderMenuActivity::onTouchTap(int16_t, int16_t y) {
   const auto orientation = renderer.getOrientation();
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int contentY = isPortraitInverted ? 50 : 0;
+  const int contentY = isPortraitInverted ? UITheme::getInstance().getMetrics().buttonHintsHeight + 10 : 0;
   const int startY = 75 + contentY;
   constexpr int lineHeight = 30;
 
@@ -123,11 +123,12 @@ void EpubReaderMenuActivity::render(RenderLock&&) {
   // Inverted portrait: button hints appear near the logical top, so we reserve
   // vertical space to keep the header and list clear.
   const bool isPortraitInverted = orientation == GfxRenderer::Orientation::PortraitInverted;
-  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? 30 : 0;
+  const int hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  const int hintGutterWidth = (isLandscapeCw || isLandscapeCcw) ? hintsHeight : 0;
   // Landscape CW places hints on the left edge; CCW keeps them on the right.
   const int contentX = isLandscapeCw ? hintGutterWidth : 0;
   const int contentWidth = pageWidth - hintGutterWidth;
-  const int hintGutterHeight = isPortraitInverted ? 50 : 0;
+  const int hintGutterHeight = isPortraitInverted ? hintsHeight + 10 : 0;
   const int contentY = hintGutterHeight;
 
   // Title
@@ -150,7 +151,7 @@ void EpubReaderMenuActivity::render(RenderLock&&) {
                    std::to_string(totalPages) + std::string(tr(STR_PAGES_SEPARATOR));
   }
   progressLine += std::string(tr(STR_BOOK_PREFIX)) + std::to_string(bookProgressPercent) + "%";
-  renderer.drawCenteredText(UI_10_FONT_ID, 45, progressLine.c_str());
+  renderer.drawCenteredText(UI_10_FONT_ID, 45 + contentY, progressLine.c_str());
 
   // Menu Items
   const int startY = 75 + contentY;

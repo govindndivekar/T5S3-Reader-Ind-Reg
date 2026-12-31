@@ -176,11 +176,16 @@ bool shouldSuppressDeepSleepForDebug() {
 #endif
 }
 
+// Remembers whether a book is open, so that waking up can return to it. Call this before goToSleep(), which closes
+// the open screens.
+void saveSleepState() {
+  APP_STATE.lastSleepFromReader = activityManager.isReaderActivityInStack();
+  APP_STATE.saveToFile();
+}
+
+// Call saveSleepState() first.
 void enterDeepSleepKeepingScreen(bool wakeOnTouch = true) {
   HalPowerManager::Lock powerLock;
-  APP_STATE.lastSleepFromReader = APP_STATE.lastSleepFromReader || activityManager.isReaderActivityInStack();
-  APP_STATE.saveToFile();
-
   Board::setBacklightLevel(0);
   halTiltSensor.deepSleep();
   display.deepSleep();
@@ -197,15 +202,17 @@ void enterDeepSleep() {
     return;
   }
 
+  {
+    HalPowerManager::Lock powerLock;
+    saveSleepState();
+  }
+
   if (SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::KEEP_LAST) {
     enterDeepSleepKeepingScreen(true);
     return;
   }
 
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = APP_STATE.lastSleepFromReader || activityManager.isReaderActivityInStack();
-  APP_STATE.saveToFile();
-
   activityManager.goToSleep();
   Board::setBacklightLevel(0);
 
@@ -220,8 +227,7 @@ void enterPowerOffKeepingScreen(const char* status) {
   (void)status;  // Status line intentionally not shown; the sleep screen setting is used instead.
   {
     HalPowerManager::Lock powerLock;
-    APP_STATE.lastSleepFromReader = activityManager.isReaderActivityInStack();
-    APP_STATE.saveToFile();
+    saveSleepState();
 
     // KEEP_LAST leaves the current framebuffer as-is. Other modes render a sleep/power-off
     // screen first because display.deepSleep() also disconnects the SD card

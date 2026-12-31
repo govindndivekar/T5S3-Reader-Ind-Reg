@@ -93,21 +93,17 @@ void EpubReaderChapterSelectionActivity::onEnter() {
 
 void EpubReaderChapterSelectionActivity::onExit() { Activity::onExit(); }
 
+void EpubReaderChapterSelectionActivity::finishWithSelectedChapter() {
+  setResult(ChapterResult{epub->getSpineIndexForTocIndex(selectorIndex), epub->getTocItem(selectorIndex).anchor});
+  finish();
+}
+
 void EpubReaderChapterSelectionActivity::loop() {
   const int pageItems = getLayout().pageItems;
   const int totalItems = getTotalItems();
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    const auto newSpineIndex = epub->getSpineIndexForTocIndex(selectorIndex);
-    if (newSpineIndex == -1) {
-      ActivityResult result;
-      result.isCancelled = true;
-      setResult(std::move(result));
-      finish();
-    } else {
-      setResult(ChapterResult{newSpineIndex});
-      finish();
-    }
+    finishWithSelectedChapter();
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     ActivityResult result;
     result.isCancelled = true;
@@ -161,15 +157,7 @@ bool EpubReaderChapterSelectionActivity::onTouchTap(const int16_t x, const int16
   }
 
   selectorIndex = itemIndex;
-  const auto newSpineIndex = epub->getSpineIndexForTocIndex(selectorIndex);
-  if (newSpineIndex == -1) {
-    ActivityResult result;
-    result.isCancelled = true;
-    setResult(std::move(result));
-  } else {
-    setResult(ChapterResult{newSpineIndex});
-  }
-  finish();
+  finishWithSelectedChapter();
   return true;
 }
 

@@ -20,6 +20,8 @@ class FileBrowserActivity final : public Activity {
   void clearFileMetadata(const std::string& fullPath);
   void openSelectedEntry();
   void confirmDeleteSelectedFile();
+  int getTouchedIndex(int x, int y) const;
+  bool handleTouchHold();
 
   ButtonNavigator buttonNavigator;
 

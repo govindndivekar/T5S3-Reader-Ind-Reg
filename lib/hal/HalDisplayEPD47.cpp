@@ -374,6 +374,10 @@ void HalDisplay::displayChanges() {
   if (firstRow == DISPLAY_HEIGHT) {
     return;
   }
+  // epd_clear_area_cycles() swaps the two halves of every 16 pixels, so an area that starts or ends between them clears
+  // the wrong 8 pixels. Widen the area to whole groups of 16.
+  firstByte &= ~1u;
+  lastByte |= 1u;
 
   // White pixels of the image are not driven, so whatever is left white here stays as it is on the screen.
   epd_poweron();

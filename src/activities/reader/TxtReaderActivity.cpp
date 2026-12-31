@@ -481,13 +481,11 @@ void TxtReaderActivity::renderPage() {
   }
   scope.endScanAndPrewarm();
 
-  // BW rendering
-  renderLines();
-  renderStatusBar();
-
   if (SETTINGS.textAntiAliasing) {
-    ReaderUtils::renderAntiAliased(renderer, pagesUntilFullRefresh, [&renderLines]() { renderLines(); });
+    ReaderUtils::drawAndShowSmoothPage(renderer, pagesUntilFullRefresh, renderLines, [this] { renderStatusBar(); });
   } else {
+    renderLines();
+    renderStatusBar();
     ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
   }
   // scope destructor clears font cache via FontCacheManager

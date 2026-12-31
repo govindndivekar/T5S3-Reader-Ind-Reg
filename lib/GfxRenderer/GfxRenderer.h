@@ -37,6 +37,8 @@ class GfxRenderer {
   Orientation orientation;
   bool fadingFix;
   uint8_t* frameBuffer = nullptr;
+  uint8_t* grayLsbPlane = nullptr;  // both set between beginSmoothText() and endSmoothText()
+  uint8_t* grayMsbPlane = nullptr;
   uint16_t panelWidth = HalDisplay::DISPLAY_WIDTH;
   uint16_t panelHeight = HalDisplay::DISPLAY_HEIGHT;
   uint16_t visibleWidth = HalDisplay::VISIBLE_WIDTH;
@@ -60,6 +62,7 @@ class GfxRenderer {
   void renderChar(const EpdFontFamily& fontFamily, uint32_t cp, int* x, int* y, bool pixelState,
                   EpdFontFamily::Style style) const;
   void freeBwBufferChunks();
+  bool locatePixel(int x, int y, uint32_t* byteIndex, uint8_t* mask) const;
   template <Color color>
   void drawPixelDither(int x, int y) const;
   template <Color color>
@@ -129,6 +132,8 @@ class GfxRenderer {
 
   // Drawing
   void drawPixel(int x, int y, bool state = true) const;
+  // Draws one pixel of a 2-bit glyph. level: 0 = black, 1 = dark gray, 2 = light gray; white pixels are not drawn.
+  void drawGlyphPixel(int x, int y, uint8_t level, bool state) const;
   void drawLine(int x1, int y1, int x2, int y2, bool state = true) const;
   void drawLine(int x1, int y1, int x2, int y2, int lineWidth, bool state) const;
   void drawArc(int maxRadius, int cx, int cy, int xDir, int yDir, int lineWidth, bool state) const;
@@ -182,6 +187,11 @@ class GfxRenderer {
   // Grayscale functions
   void setRenderMode(const RenderMode mode) { this->renderMode = mode; }
   RenderMode getRenderMode() const { return renderMode; }
+  // Between these calls, everything drawn in BW mode goes to the framebuffer and, with the gray edges of the letters,
+  // to the grayscale planes. The result equals drawing once in each render mode. Text and lines only, not images.
+  // Returns false when memory is short; text is then drawn in black and white.
+  bool beginSmoothText();
+  void endSmoothText();
   void copyGrayscaleLsbBuffers() const;
   void copyGrayscaleMsbBuffers() const;
   bool captureGrayscaleBaseBuffer() const;

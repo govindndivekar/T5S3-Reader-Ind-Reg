@@ -19,6 +19,10 @@ class ConfirmationActivity : public Activity {
   std::string safeBody;
   int startY = 0;
   int lineHeight = 0;
+  // Set while the finger that opened this question is still down. Lifting it is not an answer.
+  bool waitingForTouchRelease = false;
+
+  bool isTouched() const;
 
  public:
   ConfirmationActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& heading,

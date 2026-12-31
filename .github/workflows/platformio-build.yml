@@ -102,3 +102,12 @@ jobs:
 
       - name: Run streaming JSON parser tests
         run: bash test/run_streaming_json_parser_test.sh
+
+      - name: Run clock tests
+        run: bash test/run_hal_clock_test.sh
+
+      - name: Run power saving tests
+        run: bash test/run_hal_power_test.sh
+
+      - name: Run shutdown tests
+        run: bash test/run_hal_sleep_test.sh

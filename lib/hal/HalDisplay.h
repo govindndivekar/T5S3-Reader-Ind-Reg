@@ -77,6 +77,8 @@ class HalDisplay {
   // Access to frame buffer
   uint8_t* getFrameBuffer() const;
 
+  // Cleared planes for displayGrayBuffer() that can be drawn into directly. Returns false when memory is short.
+  bool prepareGrayscalePlanes(uint8_t** lsbPlane, uint8_t** msbPlane);
   void copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer);
   void copyGrayscaleLsbBuffers(const uint8_t* lsbBuffer);
   void copyGrayscaleMsbBuffers(const uint8_t* msbBuffer);

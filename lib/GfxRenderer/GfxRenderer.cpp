@@ -137,10 +137,9 @@ enum class TextRotation { None, Rotated90CW };
 // Draws one glyph bitmap for normal and rotated text.
 // Coordinate mapping and cursor advance direction are selected at compile time via the template parameter.
 template <TextRotation rotation>
-static void renderBitmapImpl(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
-                             const uint8_t* bitmap, const bool is2Bit, const int width, const int height,
-                             const int left, const int top, const int ascender, const int cursorX, const int cursorY,
-                             const bool pixelState) {
+static void renderBitmapImpl(const GfxRenderer& renderer, const uint8_t* bitmap, const bool is2Bit, const int width,
+                             const int height, const int left, const int top, const int ascender, const int cursorX,
+                             const int cursorY, const bool pixelState) {
   const int logicalWidth = renderer.getScreenWidth();
   const int logicalHeight = renderer.getScreenHeight();
 
@@ -195,23 +194,8 @@ static void renderBitmapImpl(const GfxRenderer& renderer, const GfxRenderer::Ren
           // 0 -> black, 1 -> dark grey, 2 -> light grey, 3 -> white
           const uint8_t bmpVal = 3 - ((byte >> bit_index) & 0x3);
 
-          if (renderMode == GfxRenderer::BW && bmpVal < 3) {
-            // Black (also paints over the grays in BW mode)
-            if (screenX >= 0 && screenX < logicalWidth && screenY >= 0 && screenY < logicalHeight) {
-              renderer.drawPixel(screenX, screenY, pixelState);
-            }
-          } else if (renderMode == GfxRenderer::GRAYSCALE_MSB && (bmpVal == 1 || bmpVal == 2)) {
-            // Light gray (also mark the MSB if it's going to be a dark gray too)
-            // Dedicated X3 gray LUTs now provide proper 4-level gray on both devices
-            // We have to flag pixels in reverse for the gray buffers, as 0 leave alone, 1 update
-            if (screenX >= 0 && screenX < logicalWidth && screenY >= 0 && screenY < logicalHeight) {
-              renderer.drawPixel(screenX, screenY, false);
-            }
-          } else if (renderMode == GfxRenderer::GRAYSCALE_LSB && bmpVal == 1) {
-            // Dark gray
-            if (screenX >= 0 && screenX < logicalWidth && screenY >= 0 && screenY < logicalHeight) {
-              renderer.drawPixel(screenX, screenY, false);
-            }
+          if (bmpVal < 3 && screenX >= 0 && screenX < logicalWidth && screenY >= 0 && screenY < logicalHeight) {
+            renderer.drawGlyphPixel(screenX, screenY, bmpVal, pixelState);
           }
         }
       }
@@ -244,9 +228,8 @@ static void renderBitmapImpl(const GfxRenderer& renderer, const GfxRenderer::Ren
 
 // Looks up and draws the glyph for one codepoint of a bitmap font.
 template <TextRotation rotation>
-static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode renderMode,
-                           const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
-                           const bool pixelState, const EpdFontFamily::Style style) {
+static void renderCharImpl(const GfxRenderer& renderer, const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX,
+                           int cursorY, const bool pixelState, const EpdFontFamily::Style style) {
   const EpdGlyph* glyph = fontFamily.getGlyph(cp, style);
   if (!glyph) {
     LOG_ERR("GFX", "No glyph for codepoint %d", cp);
@@ -254,9 +237,8 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
   }
 
   const EpdFontData* fontData = fontFamily.getData(style);
-  renderBitmapImpl<rotation>(renderer, renderMode, renderer.getGlyphBitmap(fontData, glyph), fontData->is2Bit,
-                             glyph->width, glyph->height, glyph->left, glyph->top, fontData->ascender, cursorX, cursorY,
-                             pixelState);
+  renderBitmapImpl<rotation>(renderer, renderer.getGlyphBitmap(fontData, glyph), fontData->is2Bit, glyph->width,
+                             glyph->height, glyph->left, glyph->top, fontData->ascender, cursorX, cursorY, pixelState);
 }
 
 // --- Text the bitmap fonts cannot draw ---
@@ -404,26 +386,24 @@ static uint16_t fallbackPixelsPerEm(const EpdFontFamily& font) {
 
 // Draws a run found by fallbackRunEnd() and returns its width in 12.4 fixed-point pixels.
 template <TextRotation rotation>
-static int32_t renderFallbackRun(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
-                                 const EpdFontFamily& font, const char* begin, const char* end, const int cursorX,
-                                 const int cursorY, const bool pixelState, const EpdFontFamily::Style style) {
+static int32_t renderFallbackRun(const GfxRenderer& renderer, const EpdFontFamily& font, const char* begin,
+                                 const char* end, const int cursorX, const int cursorY, const bool pixelState,
+                                 const EpdFontFamily::Style style) {
   struct Context {
     const GfxRenderer& renderer;
-    GfxRenderer::RenderMode renderMode;
     int ascender;
     int cursorX;
     int cursorY;
     bool pixelState;
     bool bold;
-  } context{renderer, renderMode, font.getData(style)->ascender, cursorX, cursorY, pixelState,
-            (style & EpdFontFamily::BOLD) != 0};
+  } context{renderer, font.getData(style)->ascender, cursorX, cursorY, pixelState, (style & EpdFontFamily::BOLD) != 0};
 
   const auto drawGlyph = [](void* ctx, const FallbackText::Glyph& glyph) {
     const auto& c = *static_cast<const Context*>(ctx);
     // There is no separate bold font: a second pass one pixel over thickens the strokes.
     for (int shift = 0; shift <= (c.bold ? 1 : 0); ++shift) {
-      renderBitmapImpl<rotation>(c.renderer, c.renderMode, glyph.bitmap, true, glyph.width, glyph.height,
-                                 glyph.left + shift, glyph.top, c.ascender, c.cursorX, c.cursorY, c.pixelState);
+      renderBitmapImpl<rotation>(c.renderer, glyph.bitmap, true, glyph.width, glyph.height, glyph.left + shift,
+                                 glyph.top, c.ascender, c.cursorX, c.cursorY, c.pixelState);
     }
   };
   return FallbackText::draw(begin, end, fallbackPixelsPerEm(font), drawGlyph, &context);
@@ -431,13 +411,12 @@ static int32_t renderFallbackRun(const GfxRenderer& renderer, const GfxRenderer:
 
 // Draws a combining mark that the font lacks over (or under) the letter before it.
 template <TextRotation rotation>
-static void renderFallbackMark(const GfxRenderer& renderer, const GfxRenderer::RenderMode renderMode,
-                               const EpdFontFamily& font, const char* begin, const char* end, const int baseX,
-                               const int baseY, const int baseLeft, const int baseWidth, const int baseTop,
-                               const bool pixelState, const EpdFontFamily::Style style) {
+static void renderFallbackMark(const GfxRenderer& renderer, const EpdFontFamily& font, const char* begin,
+                               const char* end, const int baseX, const int baseY, const int baseLeft,
+                               const int baseWidth, const int baseTop, const bool pixelState,
+                               const EpdFontFamily::Style style) {
   struct Context {
     const GfxRenderer& renderer;
-    GfxRenderer::RenderMode renderMode;
     int ascender;
     int baseX;
     int baseY;
@@ -445,7 +424,7 @@ static void renderFallbackMark(const GfxRenderer& renderer, const GfxRenderer::R
     int baseWidth;
     int baseTop;
     bool pixelState;
-  } context{renderer, renderMode, font.getData(style)->ascender, baseX, baseY, baseLeft, baseWidth, baseTop, pixelState};
+  } context{renderer, font.getData(style)->ascender, baseX, baseY, baseLeft, baseWidth, baseTop, pixelState};
 
   const auto drawMark = [](void* ctx, const FallbackText::Glyph& mark) {
     const auto& c = *static_cast<const Context*>(ctx);
@@ -459,36 +438,62 @@ static void renderFallbackMark(const GfxRenderer& renderer, const GfxRenderer::R
       x = combiningMark::centerOver(c.baseX, c.baseLeft, c.baseWidth, mark.left, mark.width);
       y -= raiseBy;
     }
-    renderBitmapImpl<rotation>(c.renderer, c.renderMode, mark.bitmap, true, mark.width, mark.height, mark.left,
-                               mark.top, c.ascender, x, y, c.pixelState);
+    renderBitmapImpl<rotation>(c.renderer, mark.bitmap, true, mark.width, mark.height, mark.left, mark.top, c.ascender,
+                               x, y, c.pixelState);
   };
   FallbackText::draw(begin, end, fallbackPixelsPerEm(font), drawMark, &context);
 }
 
-// IMPORTANT: This function is in critical rendering path and is called for every pixel. Please keep it as simple and
-// efficient as possible.
-void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {
+static inline void writePixel(uint8_t* plane, const uint32_t byteIndex, const uint8_t mask, const bool state) {
+  if (state) {
+    plane[byteIndex] &= ~mask;
+  } else {
+    plane[byteIndex] |= mask;
+  }
+}
+
+// Finds the framebuffer byte and bit of a logical pixel. Returns false outside the panel: text and image code
+// occasionally overdraws by a few pixels, and logging each of them would make rendering unusably slow.
+inline bool GfxRenderer::locatePixel(const int x, const int y, uint32_t* byteIndex, uint8_t* mask) const {
   int phyX = 0;
   int phyY = 0;
-
-  // Note: this call should be inlined for better performance
   rotateCoordinates(orientation, x, y, &phyX, &phyY, panelWidth, panelHeight);
-
-  // Bounds checking against runtime panel dimensions
   if (phyX < 0 || phyX >= panelWidth || phyY < 0 || phyY >= panelHeight) {
-    // Text and image code occasionally overdraw by a few pixels; dropping the
-    // write is enough here, while per-pixel logging makes page rendering unusably slow.
-    return;
+    return false;
   }
+  *byteIndex = static_cast<uint32_t>(phyY) * panelWidthBytes + (phyX / 8);
+  *mask = 1 << (7 - (phyX % 8));  // MSB first
+  return true;
+}
 
-  // Calculate byte position and bit position
-  const uint32_t byteIndex = static_cast<uint32_t>(phyY) * panelWidthBytes + (phyX / 8);
-  const uint8_t bitPosition = 7 - (phyX % 8);  // MSB first
+// IMPORTANT: drawPixel() and drawGlyphPixel() are in the critical rendering path and are called for every pixel. Please
+// keep them as simple and efficient as possible.
+void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {
+  uint32_t byteIndex;
+  uint8_t mask;
+  if (!locatePixel(x, y, &byteIndex, &mask)) return;
 
-  if (state) {
-    frameBuffer[byteIndex] &= ~(1 << bitPosition);  // Clear bit
-  } else {
-    frameBuffer[byteIndex] |= 1 << bitPosition;  // Set bit
+  writePixel(frameBuffer, byteIndex, mask, state);
+  if (grayLsbPlane) {
+    writePixel(grayLsbPlane, byteIndex, mask, state);
+    writePixel(grayMsbPlane, byteIndex, mask, state);
+  }
+}
+
+void GfxRenderer::drawGlyphPixel(const int x, const int y, const uint8_t level, const bool state) const {
+  uint32_t byteIndex;
+  uint8_t mask;
+  if (!locatePixel(x, y, &byteIndex, &mask)) return;
+
+  // In the gray planes, 0 leaves the pixel alone. Dark gray is marked in both.
+  if (renderMode == BW) {
+    writePixel(frameBuffer, byteIndex, mask, state);  // Black also paints over the grays
+    if (grayLsbPlane && level != 0) {
+      grayMsbPlane[byteIndex] |= mask;
+      if (level == 1) grayLsbPlane[byteIndex] |= mask;
+    }
+  } else if (level == 1 || (level == 2 && renderMode == GRAYSCALE_MSB)) {
+    frameBuffer[byteIndex] |= mask;
   }
 }
 
@@ -554,8 +559,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
   while (true) {
     if (const char* runEnd = fallbackRunEnd(text, hasGlyph); runEnd != text) {
       lastBaseX += fp4::toPixel(prevAdvanceFP);
-      prevAdvanceFP = renderFallbackRun<TextRotation::None>(*this, renderMode, font, text, runEnd, lastBaseX, yPos,
-                                                            black, style);
+      prevAdvanceFP = renderFallbackRun<TextRotation::None>(*this, font, text, runEnd, lastBaseX, yPos, black, style);
       lastBaseLeft = 0;
       lastBaseWidth = fp4::toPixel(prevAdvanceFP);
       lastBaseTop = 0;
@@ -569,8 +573,8 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
 
     if (utf8IsCombiningMark(cp)) {
       if (!font.hasGlyph(cp, style)) {
-        renderFallbackMark<TextRotation::None>(*this, renderMode, font, cpStart, text, lastBaseX, yPos, lastBaseLeft,
-                                                lastBaseWidth, lastBaseTop, black, style);
+        renderFallbackMark<TextRotation::None>(*this, font, cpStart, text, lastBaseX, yPos, lastBaseLeft, lastBaseWidth,
+                                               lastBaseTop, black, style);
         continue;
       }
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
@@ -578,7 +582,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
       const int raiseBy = combiningMark::raiseAboveBase(combiningGlyph->top, combiningGlyph->height, lastBaseTop);
       const int combiningX = combiningMark::centerOver(lastBaseX, lastBaseLeft, lastBaseWidth, combiningGlyph->left,
                                                        combiningGlyph->width);
-      renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, combiningX, yPos - raiseBy, black, style);
+      renderCharImpl<TextRotation::None>(*this, font, cp, combiningX, yPos - raiseBy, black, style);
       continue;
     }
 
@@ -599,7 +603,7 @@ void GfxRenderer::drawText(const int fontId, const int x, const int y, const cha
     lastBaseTop = glyph ? glyph->top : 0;
     prevAdvanceFP = glyph ? glyph->advanceX : 0;  // 12.4 fixed-point
 
-    renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, lastBaseX, yPos, black, style);
+    renderCharImpl<TextRotation::None>(*this, font, cp, lastBaseX, yPos, black, style);
     prevCp = cp;
   }
 }
@@ -1558,8 +1562,8 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
   while (true) {
     if (const char* runEnd = fallbackRunEnd(text, hasGlyph); runEnd != text) {
       lastBaseY -= fp4::toPixel(prevAdvanceFP);
-      prevAdvanceFP = renderFallbackRun<TextRotation::Rotated90CW>(*this, renderMode, font, text, runEnd, x, lastBaseY,
-                                                                   black, style);
+      prevAdvanceFP =
+          renderFallbackRun<TextRotation::Rotated90CW>(*this, font, text, runEnd, x, lastBaseY, black, style);
       lastBaseLeft = 0;
       lastBaseWidth = fp4::toPixel(prevAdvanceFP);
       lastBaseTop = 0;
@@ -1573,8 +1577,8 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
 
     if (utf8IsCombiningMark(cp)) {
       if (!font.hasGlyph(cp, style)) {
-        renderFallbackMark<TextRotation::Rotated90CW>(*this, renderMode, font, cpStart, text, x, lastBaseY, lastBaseLeft,
-                                                lastBaseWidth, lastBaseTop, black, style);
+        renderFallbackMark<TextRotation::Rotated90CW>(*this, font, cpStart, text, x, lastBaseY, lastBaseLeft,
+                                                      lastBaseWidth, lastBaseTop, black, style);
         continue;
       }
       const EpdGlyph* combiningGlyph = font.getGlyph(cp, style);
@@ -1583,7 +1587,7 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
       const int combiningX = x - raiseBy;
       const int combiningY = combiningMark::centerOverRotated90CW(lastBaseY, lastBaseLeft, lastBaseWidth,
                                                                   combiningGlyph->left, combiningGlyph->width);
-      renderCharImpl<TextRotation::Rotated90CW>(*this, renderMode, font, cp, combiningX, combiningY, black, style);
+      renderCharImpl<TextRotation::Rotated90CW>(*this, font, cp, combiningX, combiningY, black, style);
       continue;
     }
 
@@ -1603,7 +1607,7 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
     lastBaseTop = glyph ? glyph->top : 0;
     prevAdvanceFP = glyph ? glyph->advanceX : 0;  // 12.4 fixed-point
 
-    renderCharImpl<TextRotation::Rotated90CW>(*this, renderMode, font, cp, x, lastBaseY, black, style);
+    renderCharImpl<TextRotation::Rotated90CW>(*this, font, cp, x, lastBaseY, black, style);
     prevCp = cp;
   }
 }
@@ -1614,6 +1618,17 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 
 // unused
 // void GfxRenderer::grayscaleRevert() const { display.grayscaleRevert(); }
+
+bool GfxRenderer::beginSmoothText() {
+  if (display.prepareGrayscalePlanes(&grayLsbPlane, &grayMsbPlane)) return true;
+  LOG_ERR("GFX", "No memory for smooth text");
+  return false;
+}
+
+void GfxRenderer::endSmoothText() {
+  grayLsbPlane = nullptr;
+  grayMsbPlane = nullptr;
+}
 
 void GfxRenderer::copyGrayscaleLsbBuffers() const { display.copyGrayscaleLsbBuffers(frameBuffer); }
 

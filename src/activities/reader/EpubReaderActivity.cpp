@@ -443,9 +443,13 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       startActivityForResult(
           std::make_unique<EpubReaderChapterSelectionActivity>(renderer, mappedInput, epub, path, spineIdx),
           [this](const ActivityResult& result) {
-            if (!result.isCancelled && currentSpineIndex != std::get<ChapterResult>(result.data).spineIndex) {
+            if (!result.isCancelled) {
+              // One file of the book can hold several chapters, so the file alone does not say where to go.
+              const auto& chapter = std::get<ChapterResult>(result.data);
               RenderLock lock(*this);
-              currentSpineIndex = std::get<ChapterResult>(result.data).spineIndex;
+              currentSpineIndex = chapter.spineIndex;
+              pendingAnchor = chapter.anchor;
+              cachedChapterTotalPageCount = 0;  // it would move the page after a change of orientation in the menu
               nextPageNumber = 0;
               section.reset();
             }
@@ -921,59 +925,23 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   LOG_DBG("ERS", "Heap: before=%lu after=%lu delta=%ld", heapBefore, heapAfter,
           (int32_t)heapAfter - (int32_t)heapBefore);
 
-  // Force special handling for pages with images when anti-aliasing is on
-  bool imagePageWithAA = page->hasImages() && SETTINGS.textAntiAliasing;
+  if (SETTINGS.textAntiAliasing && !page->hasImages()) {
+    ReaderUtils::drawAndShowSmoothPage(
+        renderer, pagesUntilFullRefresh,
+        [&] { page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop); },
+        [this] { renderStatusBar(); });
+    fcm->logStats("smooth");
+    LOG_DBG("ERS", "Page render: prewarm=%lums smooth_render_and_display=%lums", tPrewarm - t0, millis() - tPrewarm);
+    return;
+  }
 
   page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
   fcm->logStats("bw_render");
   const auto tBwRender = millis();
 
-  if (SETTINGS.textAntiAliasing && !imagePageWithAA) {
-    if (!renderer.captureGrayscaleBaseBuffer()) {
-      LOG_ERR("ERS", "Failed to capture BW page for anti-aliasing");
-      ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
-      const auto tDisplay = millis();
-      LOG_DBG("ERS", "Page render: prewarm=%lums bw_render=%lums display=%lums total=%lums", tPrewarm - t0,
-              tBwRender - tPrewarm, tDisplay - tBwRender, tDisplay - t0);
-      return;
-    }
-    const auto tBwStore = millis();
-
-    // Preserve the 1-bit BW page; the grayscale passes below clear the framebuffer, and
-    // overlays such as the global menu rely on it still holding the readable page.
-    renderer.storeBwBuffer();
-
-    renderer.clearScreen(0x00);
-    renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
-    page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop,
-                 false);  // grayscale pass is only for text anti-aliasing
-    renderer.copyGrayscaleLsbBuffers();
-    const auto tGrayLsb = millis();
-
-    renderer.clearScreen(0x00);
-    renderer.setRenderMode(GfxRenderer::GRAYSCALE_MSB);
-    page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop,
-                 false);  // keep embedded images from the BW base page
-    renderer.copyGrayscaleMsbBuffers();
-    const auto tGrayMsb = millis();
-
-    renderer.displayGrayBuffer(ReaderUtils::takeReaderRefreshMode(pagesUntilFullRefresh));
-    const auto tGrayDisplay = millis();
-    renderer.setRenderMode(GfxRenderer::BW);
-    renderer.restoreBwBuffer();  // leave the shared framebuffer holding the readable BW page
-    fcm->logStats("gray");
-
-    const auto tEnd = millis();
-    LOG_DBG("ERS",
-            "Page render: prewarm=%lums bw_render=%lums bw_store=%lums "
-            "gray_lsb=%lums gray_msb=%lums gray_display=%lums total=%lums",
-            tPrewarm - t0, tBwRender - tPrewarm, tBwStore - tBwRender, tGrayLsb - tBwStore, tGrayMsb - tGrayLsb,
-            tGrayDisplay - tGrayMsb, tEnd - t0);
-    return;
-  }
-
-  if (imagePageWithAA) {
+  // Force special handling for pages with images when anti-aliasing is on
+  if (SETTINGS.textAntiAliasing) {
     // Double FAST_REFRESH with selective image blanking (pablohc's technique):
     // HALF_REFRESH sets particles too firmly for the grayscale LUT to adjust.
     // Instead, blank only the image area and do two fast refreshes.
@@ -997,47 +965,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   }
 
   const auto tDisplay = millis();
-  if (SETTINGS.textAntiAliasing && !page->hasImages()) {
-    // Save bw buffer to reset buffer state after grayscale data sync.
-    renderer.storeBwBuffer();
-    const auto tBwStore = millis();
-
-    renderer.clearScreen(0x00);
-    renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
-    page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop,
-                 false);  // grayscale pass is only for text anti-aliasing
-    renderer.copyGrayscaleLsbBuffers();
-    const auto tGrayLsb = millis();
-
-    // Render and copy to MSB buffer
-    renderer.clearScreen(0x00);
-    renderer.setRenderMode(GfxRenderer::GRAYSCALE_MSB);
-    page->render(renderer, SETTINGS.getReaderFontId(), orientedMarginLeft, orientedMarginTop,
-                 false);  // keep embedded images from the BW base page
-    renderer.copyGrayscaleMsbBuffers();
-    const auto tGrayMsb = millis();
-
-    // display grayscale part
-    renderer.displayGrayBuffer(ReaderUtils::takeReaderRefreshMode(pagesUntilFullRefresh));
-    const auto tGrayDisplay = millis();
-    renderer.setRenderMode(GfxRenderer::BW);
-    fcm->logStats("gray");
-
-    // restore the bw data
-    renderer.restoreBwBuffer();
-    const auto tBwRestore = millis();
-
-    const auto tEnd = millis();
-    LOG_DBG("ERS",
-            "Page render: prewarm=%lums bw_render=%lums display=%lums bw_store=%lums "
-            "gray_lsb=%lums gray_msb=%lums gray_display=%lums bw_restore=%lums total=%lums",
-            tPrewarm - t0, tBwRender - tPrewarm, tDisplay - tBwRender, tBwStore - tDisplay, tGrayLsb - tBwStore,
-            tGrayMsb - tGrayLsb, tGrayDisplay - tGrayMsb, tBwRestore - tGrayDisplay, tEnd - t0);
-  } else {
-    const auto tEnd = millis();
-    LOG_DBG("ERS", "Page render: prewarm=%lums bw_render=%lums display=%lums total=%lums", tPrewarm - t0,
-            tBwRender - tPrewarm, tDisplay - tBwRender, tEnd - t0);
-  }
+  LOG_DBG("ERS", "Page render: prewarm=%lums bw_render=%lums display=%lums total=%lums", tPrewarm - t0,
+          tBwRender - tPrewarm, tDisplay - tBwRender, tDisplay - t0);
 }
 
 void EpubReaderActivity::buildStatusBarTitle(std::string& title, TextRole& titleRole, int& textYOffset) const {

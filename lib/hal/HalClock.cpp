@@ -156,15 +156,11 @@ bool HalClock::syncSystemTimeFromRtc() {
   const bool localUsable = isSystemTimeUsable(localEpoch);
   bool selectedStoresUtc = rtcStoresUtc_;
 
-  if (utcUsable && localUsable && isSystemTimeUsable(static_cast<time_t>(rtcReferenceEpoch_))) {
-    const int64_t utcDelta = llabs(static_cast<int64_t>(utcEpoch) - static_cast<int64_t>(rtcReferenceEpoch_));
-    const int64_t localDelta = llabs(static_cast<int64_t>(localEpoch) - static_cast<int64_t>(rtcReferenceEpoch_));
-    constexpr int64_t kSwitchThresholdSeconds = 30 * 60;
-    if (utcDelta + kSwitchThresholdSeconds < localDelta) {
-      selectedStoresUtc = true;
-    } else if (localDelta + kSwitchThresholdSeconds < utcDelta) {
-      selectedStoresUtc = false;
-    }
+  // A reference time is saved only after a sync has written UTC to the chip, so the chip holds UTC from then on.
+  // Don't pick the reading nearest to the reference instead: the chip keeps running while the reader sleeps, and
+  // east of UTC the local reading becomes the nearer one a few hours after the sync.
+  if (isSystemTimeValid(static_cast<time_t>(rtcReferenceEpoch_))) {
+    selectedStoresUtc = true;
   } else if (utcUsable && !localUsable) {
     selectedStoresUtc = true;
   } else if (localUsable && !utcUsable) {

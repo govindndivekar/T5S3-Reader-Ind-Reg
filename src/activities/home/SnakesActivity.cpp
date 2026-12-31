@@ -391,7 +391,7 @@ void SnakesActivity::render(RenderLock&&) {
     renderer.displayChanges();
     partialUpdates++;
   } else {
-    renderer.displayBuffer();
+    renderer.displayBuffer(HalDisplay::HALF_REFRESH);  // Also removes the traces of partial updates
     partialUpdates = 0;
   }
   drawnBefore = true;

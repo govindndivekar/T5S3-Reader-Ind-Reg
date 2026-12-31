@@ -70,13 +70,13 @@ class ImageDrawer {
 
   void draw(const uint8_t* packedImage) {
     image = packedImage;
-    vTaskDelay(10);
+    vTaskDelay(pdMS_TO_TICKS(kClearPauseMs));
     for (frame = 0; frame < kFrames; frame++) {
       xTaskNotifyGive(reader);
       xTaskNotifyGive(writer);
       xSemaphoreTake(finished, portMAX_DELAY);
       xSemaphoreTake(finished, portMAX_DELAY);
-      vTaskDelay(5);
+      vTaskDelay(pdMS_TO_TICKS(kFramePauseMs));
     }
   }
 
@@ -87,6 +87,11 @@ class ImageDrawer {
   static constexpr uint32_t kStackBytes = 6144;
   static constexpr UBaseType_t kPriority = 10;
   static constexpr int kFrames = 15;
+  // The pixels keep their charge between two frames, so this pause also darkens the image. A shorter one makes page turns
+  // faster and the letters, above all their gray edges, lighter. The LilyGo driver waits about 10 ms.
+  static constexpr uint32_t kFramePauseMs = 5;
+  // Lets the white of the clearing settle. The same pause as in the LilyGo driver.
+  static constexpr uint32_t kClearPauseMs = 10;
   // How long each frame drives the pixels, in 0.1 us. Same values as the LilyGo driver.
   static constexpr uint16_t kFrameTimes[kFrames] = {30, 30, 20, 20, 30, 30, 30, 40, 40, 50, 50, 50, 100, 200, 300};
 
@@ -115,7 +120,6 @@ class ImageDrawer {
       for (size_t y = 0; y < HalDisplay::DISPLAY_HEIGHT; y++) {
         xQueueSendToBack(rows, image + y * kRowBytes, portMAX_DELAY);
       }
-      vTaskDelay(5);
       xSemaphoreGive(finished);
     }
   }
@@ -374,6 +378,10 @@ void HalDisplay::displayChanges() {
   if (firstRow == DISPLAY_HEIGHT) {
     return;
   }
+  // epd_clear_area_cycles() swaps the two halves of every 16 pixels, so an area that starts or ends between them clears
+  // the wrong 8 pixels. Widen the area to whole groups of 16.
+  firstByte &= ~1u;
+  lastByte |= 1u;
 
   // White pixels of the image are not driven, so whatever is left white here stays as it is on the screen.
   epd_poweron();
@@ -423,12 +431,27 @@ void HalDisplay::requestNextDisplayEffect(const DisplayEffect effect) { pendingD
 
 void HalDisplay::suppressInitialFullRefresh() { forceFullRefresh = false; }
 
-void HalDisplay::deepSleep() {
-  epd_poweroff_all();
-  Board::deinitForSleep();
-}
+// HalGPIO::startDeepSleep() releases the pins. It has to reach the touch controller over I2C before that.
+void HalDisplay::deepSleep() { epd_poweroff_all(); }
 
 uint8_t* HalDisplay::getFrameBuffer() const { return frameBuffer; }
+
+bool HalDisplay::prepareGrayscalePlanes(uint8_t** lsbPlane, uint8_t** msbPlane) {
+  if (!grayscaleLsbBuffer) {
+    grayscaleLsbBuffer = allocatePlane();
+  }
+  if (!grayscaleMsbBuffer) {
+    grayscaleMsbBuffer = allocatePlane();
+  }
+  if (!grayscaleLsbBuffer || !grayscaleMsbBuffer) {
+    return false;
+  }
+  memset(grayscaleLsbBuffer, 0, BUFFER_SIZE);
+  memset(grayscaleMsbBuffer, 0, BUFFER_SIZE);
+  *lsbPlane = grayscaleLsbBuffer;
+  *msbPlane = grayscaleMsbBuffer;
+  return true;
+}
 
 void HalDisplay::copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer) {
   copyGrayscaleLsbBuffers(lsbBuffer);
